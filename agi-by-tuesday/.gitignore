@@ -5,3 +5,6 @@ __pycache__/
 audio/stems/
 out/mix.wav
 out/sound_check/
+# The finished film is about 90 MB, so it stays out of git. Rebuild it with the steps in README.md.
+out/agi-by-tuesday.mp4
+out/contact_*.png
