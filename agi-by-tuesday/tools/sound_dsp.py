@@ -1,5 +1,5 @@
 """DSP toolbox for the AGI by Tuesday soundtrack. numpy only, every random stream is seeded by name."""
-import numpy as np, zlib, wave
+import os, zlib, wave, numpy as np
 SR=48000; CB=64                                              # CB = control block (samples per control point)
 def rs(*k): return np.random.default_rng(zlib.crc32('|'.join(map(str,k)).encode()))
 def db(x): return 10.0**(x/20)
@@ -108,7 +108,8 @@ def rdwav(p):
     return x if c==1 else x.reshape(-1,c)
 def wrwav(p,x):
     y=np.clip(np.round(x*32767),-32768,32767).astype('<i2')
-    with wave.open(p,'wb') as w: w.setnchannels(1 if x.ndim==1 else x.shape[1]); w.setsampwidth(2); w.setframerate(SR); w.writeframes(y.tobytes())
+    with wave.open(p+'.part','wb') as w: w.setnchannels(1 if x.ndim==1 else x.shape[1]); w.setsampwidth(2); w.setframerate(SR); w.writeframes(y.tobytes())
+    os.replace(p+'.part',p)
 # ---- loudness (BS.1770)
 def kweight(x):
     N=fastlen(len(x)+4096); f=np.fft.rfftfreq(N,1/SR); z=np.exp(-2j*np.pi*f/SR)

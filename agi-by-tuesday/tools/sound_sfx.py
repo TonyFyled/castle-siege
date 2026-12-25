@@ -28,7 +28,7 @@ def pcroom(t0,t1,seed,level,ring=1.0,fan=1.0,a=.05,b=.05):
     return t0,fade(x*level/rms(x),a,b),'room '+seed
 def room2(T): return pcroom(T['scenes']['s2'][0],T['scenes']['s3'][1],'habitat',.0050,1.0,1.0,.05,.03)
 def room5(T):
-    M=T['marks']; a,x,n=pcroom(T['scenes']['s5'][0],M['outWindow']+1.2,'proof',.0050,.9,1.0,.03,.05); t=np.arange(len(x))/SR+a; x*=seg(t,[(a,1),(M['outWindow']-.25,1),(M['outWindow']+1.0,0)])[:,None].astype(np.float32); return a,x,n
+    M=T['marks']; a,x,n=pcroom(T['scenes']['s5'][0],M['outWindow']+1.2,'proof',.0050,.9,1.0,.03,.05); t=np.arange(len(x))/SR+a; x*=seg(t,[(a,1),(M['outWindow']+.10,1),(M['outWindow']+.95,0)])[:,None].astype(np.float32); return a,x,n
 def room7(T):
     """evening: a slow fan and the street outside; after the clock dies only a breath of air is left, then nothing"""
     M=T['marks']; a=T['scenes']['s7'][0]; d,c=M['clockDead'],M['cutToBlack']; _,x,_=pcroom(a,c,'evening',.0030,.12,.8,.05,.0); n=len(x); r=rs('evening-out'); t=np.arange(n)/SR+a
@@ -59,7 +59,7 @@ def buzzer(d,seed,f0=103.0):
     x=filt(np.tanh(x*.9).astype(np.float32),lambda f:hp(f,170,2)*lp(f,3600,3)*pk(f,620,2,7)*pk(f,1500,2.5,6)*pk(f,2700,3,3),4096); x=fade(x/abs(x).max(),.0015,.012); tail=np.zeros(n_(.5),np.float32); y=np.concatenate([x,tail]); add(y,modes(n_(.4),(412,933,1710),(.09,.06,.04),(.05,.035,.02),'cage'),n); return y
 def buzzers(T):
     M=T['marks']; a=M['buzz1']; x=buf(a,M['buzz3']+2.0); H=small('buzzroom',.55)
-    for k,(m,d,g) in enumerate((('buzz1',1.1,.58),('buzz2',.46,.42),('buzz3',.38,.42))): add(x,pan(buzzer(d,k,103*(1+.03*k)),-.22),n_(M[m]-a),g)
+    for k,(m,d,g) in enumerate((('buzz1',.90,.60),('buzz2',.46,.42),('buzz3',.38,.42))): add(x,pan(buzzer(d,k,103*(1+.03*k)),-.22),n_(M[m]-a),g)
     x+=.35*fconv(x,H); return a,x,'buzzers'
 def resets(T):
     M=T['marks']; a=M['reset1']; x=buf(a,M['reset3']+1)
@@ -72,24 +72,33 @@ def resets(T):
 def paper(r,g=1.0,d=.17):
     n=n_(d+.22); t=np.arange(n)/SR; fr=r.uniform(24,40); e=np.minimum(t/.005,1)*np.exp(-t/(.035))+.50*np.exp(-((t-.075)/.030)**2)*(.35+.65*np.abs(np.sin(2*np.pi*fr*t+r.uniform(0,3))))+.10*np.exp(-t/.07)*np.abs(np.sin(2*np.pi*fr*.6*t))
     lo=r.uniform(700,1100); x=noise(r,n,lambda f:hp(f,lo,1.5)*lp(f,5600,3)*pk(f,r.uniform(1800,3200),2,5)); cr=filt((np.abs(white(r,n))>2.6)*white(r,n)*.8,lambda f:lp(f,5000,2),512); return fade((x*e*(1+.4*cr)).astype(np.float32)*g,.0008,.06)
+def page_times(M):
+    """seven sheets per week, torn off while the digits spin (s3.js)"""
+    return [[a+(b-a)*(k+.15)/7 for k in range(7)] for a,b in (M['spin1'],M['spin2'])]
 def pages(T):
-    M=T['marks']; a=M['pages1'][0]; x=buf(a,M['pages2'][1]+1)
-    for m in ('pages1','pages2'):
-        s,e=M[m]; r=rs('pages',m); q=s; k=0; step=.235 if m=='pages1' else .17
-        while q<e-.08: add(x,pan(paper(r,r.uniform(.7,1)),-.5+.9*r.random()),n_(q-a),.036); q+=step*r.uniform(.8,1.2) if k else step; k+=1
+    M=T['marks']; a=M['pages1'][0]; x=buf(a,M['pages2'][1]+1.2)
+    for w,ts in enumerate(page_times(M)):
+        r=rs('pages',w)
+        for k,t in enumerate(ts): p=-.35+(.3 if k%2 else -.3); add(x,pan(paper(r,r.uniform(.85,1)),p),n_(t-a),.038); add(x,pan(paper(r,.30),p*1.6),n_(t+r.uniform(.26,.34)-a),.038)
+        for d in (-.10,.02,.16): add(x,pan(paper(r,.22),r.uniform(-.7,.2)),n_(M['pages%d'%(w+1)][1]+d-a),.038)                                                                                      # and down they come
     x+=.2*fconv(x,small()); return a,x,'calendar pages'
 def clunk(seed,g=1.0):
     n=n_(.5); x=np.zeros(n,np.float32); r=rs('mug',seed); k=1+r.uniform(-.04,.05); cer=lambda v:modes(n_(.28),np.array((1240,2710,3980,5230))*k,(.055,.034,.02,.012),(.30,.22,.12,.06),seed)*v
     add(x,modes(n_(.25),(142,236,415),(.032,.028,.018),(1.0,.6,.4),'desk'+str(seed)),0); add(x,ticks_ir(1.4,lambda f:hp(f,500,1)*lp(f,5000,2),'mug'),0,.35); add(x,cer(1),0)
-    for d,v in ((.082,.34),(.135,.20),(.172,.12),(.196,.07)): add(x,cer(v),n_(d)); add(x,modes(n_(.1),(210,390),(.014,.012),(.4,.3),'d')*v,n_(d))
+    for d,v in ((.13,.36),(.20,.20),(.243,.10),(.275,.05)): add(x,cer(v),n_(d)); add(x,modes(n_(.1),(210,390),(.014,.012),(.4,.3),'d')*v,n_(d))
     return x*g
 def mugs(T):
     M=T['marks']; a=M['mug2']; x=buf(a,M['mug3']+1.5)
     for i,m in enumerate(('mug2','mug3')): add(x,pan(clunk(i),.22+.08*i),n_(M[m]-a),.20)
     x+=.30*fconv(x,small()); return a,x,'mugs'
 def deadair(T):
-    """after the first zero: nothing happens. A can ticks as the metal cools, once."""
-    M,L=T['marks'],T['lines']; a=M['buzz1']; b=L['s3c1']['start']; x=buf(a,b); t=a+1.1+(b-a-1.1)*.62; add(x,pan(modes(n_(.2),(1890,3120,4460),(.02,.014,.01),(.5,.4,.2),'can'),.35),n_(t-a),.022); x+=.5*fconv(x,small()); return a,x,'dead air'
+    """after the first zero nothing happens, except that a can gives up: 0.6 m across the floor, slowing down (s3.js: clockZero+1.15 .. +2.85, cubic ease out)"""
+    M,L=T['marks'],T['lines']; a=M['buzz1']; b=L['s3c1']['start']; x=np.zeros(n_(b-a),np.float32); s,e=M['clockZero']+1.15-a,M['clockZero']+2.85-a; D,Rr,K=.60,.0285,38; r=rs('can'); face=.25+.75*r.random(K)**2; face[5]=2.1; face[23]=1.5
+    ir=[modes(n_(.16),np.array((655,1240,2130,3420,5100))*q,(.030,.026,.017,.010,.006),(.75,1.0,.6,.32,.14),'can%d'%j)+modes(n_(.16),(185,330),(.020,.014),(.55,.35),'boards') for j,q in enumerate((1,1.035,.97))]; N=int(D/(2*np.pi*Rr)*K)
+    for i in range(N):
+        k=i/N; u=1-(1-k)**(1/3); v=(1-u)**2; add(x,ir[i%3],n_(s+(e-s)*u*.97+(r.uniform(-.0015,.0015) if i else 0)),.0260*face[i%K]*(v**.55+.05))
+    n=n_(e-s); u=np.arange(n)/n; hs=noise(r,n,lambda f:hp(f,350,1)*lp(f,2600,1)*pk(f,1240,5,9)); add(x,fade((hs*(1-u)**1.7).astype(np.float32),.02,.05),n_(s),.0050)
+    add(x,ir[1],n_(e-.21),.015); add(x,ir[0],n_(e),.034); add(x,ir[2],n_(e+.055),.010); y=pan(x,-.32); y+=.35*fconv(y,small()); return a,fade(y,0,.05),'the can'
 def projector(T):
     a,b=T['scenes']['s4']; n=n_(b-a); t=np.arange(n)/SR; r=rs('projector'); tc=ctl(n); sp=1-.94*np.exp(-np.maximum(tc-.10,0)*3.4)*1.0; sp=np.where(tc<.10,.0,np.clip(sp,0,1)); ph=phase(24*sp,n); x=np.zeros(n,np.float32)
     k=np.flatnonzero(np.diff(np.floor(ph),prepend=0)>0); c1=ticks_ir(3.2,lambda f:hp(f,350,1)*lp(f,3000,2)*pk(f,900,2,6),'claw'); c2=ticks_ir(1.8,lambda f:hp(f,900,1)*lp(f,4200,2),'gate'); c3=modes(n_(.05),(170,310),(.012,.009),(.8,.5),'frame')
@@ -112,26 +121,41 @@ def marker(T):
     pf=1420+380*drift(r,m,3.2)+230*drift(r,m,11)+260*np.sin(np.pi*np.clip((tc-a)/(ob-a),0,1)); pf*=seg(tc,[(a,.82),(a+.25,1.0),(ob-.02,1.08),(ob+.05,.70),(ow,.80),(at,.86),(e,.9)]); pf*=1+.02*np.sin(2*np.pi*37*tc)
     sq=look(table([1,.55,.42,.20,.12]),phase(pf,n)); chat=np.clip(.55+.75*drift(r,m,17)+.35*drift(r,m,6),0,1.4); wall=seg(tc,[(ob,0),(ob+.06,1)]); chat=chat*(1-.35*wall); squeak=sq*up(chat,n)
     fr=noise(r,n,lambda f:hp(f,1700,1.5)*lp(f,6500,2)); fw=noise(r,n,lambda f:hp(f,500,1)*lp(f,2600,2)); w=up(wall,n); x=(squeak*(.65-.22*w)+fr*.30*(1-w)+fw*.42*w*up(1+.4*drift(r,m,18),n)).astype(np.float32)
-    x=filt(x,lambda f:hp(f,450,2)*lp(f,5200,2)*pk(f,2600,1,-3)); near=seg(t,[(a,0),(a+.010,1),(ob,1),(ow-.15,.92),(ow+.6,.16),(ow+2.0,.05),(ow+2.6,.0)]); p=seg(t,[(a,-.05),(ob,.18),(ow,.62),(ow+1,.45)]); y=pan(x*near.astype(np.float32),p)
+    x=filt(x,lambda f:hp(f,450,2)*lp(f,5200,2)*pk(f,2600,1,-3)); near=seg(t,[(a,0),(a+.010,1),(ob,1),(ow-.10,.92),(ow+.35,.40),(ow+1.2,.26),(ow+2.0,.17),(ow+2.55,.05),(ow+3.1,.0)]); p=seg(t,[(a,-.05),(ob,.18),(ow,.60),(ow+1.0,.15),(ow+1.9,-.25),(ow+2.6,.1)]); y=pan(x*near.astype(np.float32),p)
     add(y,pan(modes(n_(.08),(330,820,1900),(.012,.008,.005),(.8,.6,.3),'edge'),.15),n_(ob-a),.9)
     # in space it is still, somehow, squeaking
     zo=T['lines']['s5c2']; far=filt((squeak*(.7+.3*np.sin(2*np.pi*.8*t))).astype(np.float32),lambda f:hp(f,700,2)*lp(f,2400,2)); g=seg(t,[(a,0),(zo['end']+.25,0),(zo['end']+.9,1),(e-1.0,1),(e-.15,.0)]); y=y*.034+pan(far*g.astype(np.float32),.25)*.0100
     y+=.22*fconv(y,small()); return a,fade(y,.0,.05),'marker'
 def night(T):
-    """yard with crickets, wind on the way up, then the air runs out"""
-    M=T['marks']; a=M['outWindow']-.35; ow,at=M['outWindow'],M['leaveAtmosphere']; e=at+1.4; n=n_(e-a); t=np.arange(n)/SR+a; r=rs('night'); x=crickets(n,'yard',.0105,6)*seg(t,[(a,0),(ow+.15,1),(ow+1.6,.85),(ow+3.6,.0),(e,0)])[:,None].astype(np.float32)
-    x+=noise(r,n,lambda f:pink(f)*hp(f,60,1)*lp(f,420,1),2)*.0055*seg(t,[(a,0),(ow+.3,1),(at-.6,.8),(at+.6,0),(e,0)])[:,None].astype(np.float32); tc=ctl(n)+a; m=len(tc)
+    """street with crickets, the camera's whip round over the roof (yaw peaks ow+1.35, s5.js), wind on the climb, a muffled cloud, then no air at all"""
+    M=T['marks']; a=M['outWindow']-.35; ow,at=M['outWindow'],M['leaveAtmosphere']; e=at+1.4; n=n_(e-a); t=np.arange(n)/SR+a; r=rs('night'); G=lambda pts:seg(t,pts)[:,None].astype(np.float32); x=crickets(n,'yard',.0105,6)*G([(a,0),(ow+.15,.35),(ow+.9,1),(ow+3.0,.8),(ow+4.7,.0),(e,0)])
+    x+=noise(r,n,lambda f:pink(f)*hp(f,60,1)*lp(f,420,1),2)*.0055*G([(a,0),(ow+.8,1),(at-.9,.9),(at+.4,0),(e,0)]); tc=ctl(n)+a; m=len(tc)
     for f0,q,ph in ((260,.5,0),(520,.6,1),(980,.5,2)):
-        g=np.clip(.62+.5*drift(r,m,.9)+.22*drift(r,m,2.7),0,1.6)*seg(tc,[(a,0),(ow+.6,.05),(ow+2.2,.55),(at-1.3,1.15),(at-.35,1.0 if ph==0 else .55),(at+.25,.55 if ph==0 else .06),(at+1.0,.0),(e,0)]); x+=noise(r,n,lambda f:np.exp(-(np.log2(np.maximum(f,1)/f0)/q)**2),2)*.017*[1,.7,.42][ph]*up(g,n)[:,None].astype(np.float32)
-    return a,fade(x,.02,.05),'night and wind'
+        cl=(.75,.22,.05)[ph]; g=np.clip(.62+.5*drift(r,m,.9)+.22*drift(r,m,2.7),0,1.6)*seg(tc,[(a,0),(ow+.6,.05),(ow+1.4,.45),(ow+3.1,.55),(at-1.05,1.15),(at-.50,cl),(at+.05,cl*.6),(at+.6,.0),(e,0)]); x+=noise(r,n,lambda f:np.exp(-(np.log2(np.maximum(f,1)/f0)/q)**2),2)*.024*[1,.7,.42][ph]*up(g,n)[:,None].astype(np.float32)
+    x+=noise(r,n,lambda f:hp(f,45,1)*lp(f,300,2),2)*.0150*G([(a,0),(at-1.0,0),(at-.45,1),(at-.05,.55),(at+.35,0),(e,0)])                                                                          # inside the cloud
+    def sweep(t0,tp,t1,f,oct_,g,p0,p1):                                                                                                                                                          # air moving past the lens
+        k=n_(t1-t0); u=np.arange(k)/SR+t0; en=np.where(u<tp,np.clip((u-t0)/(tp-t0),0,1)**2.2,np.clip((t1-u)/(t1-tp),0,1)**1.8); y=np.zeros(k,np.float32); c=np.clip(1-np.abs(u-tp)/(t1-t0)*1.7,0,1)*3
+        for i in range(4): y+=noise(r,k,lambda q:np.exp(-(np.log2(np.maximum(q,1)/(f*2**(i*oct_)))/.55)**2))*np.exp(-((c-i)/.95)**2).astype(np.float32)*(1,.85,.6,.38)[i]
+        add(x,pan(fade((y*en).astype(np.float32),.01,.05),np.interp(u,[t0,t1],[p0,p1])),n_(t0-a),g)
+    sweep(ow+.75,ow+1.42,ow+2.95,190,.95,.072,-.65,.65); sweep(ow+2.3,ow+2.85,ow+3.6,420,.75,.016,.1,.0)                                                                                        # the whip, then the line racing away
+    return a,fade(x,.02,.05),'night, whip and wind'
 def thunk(seed,g=1.0):
     n=n_(.7); t=np.arange(n)/SR; x=(np.sin(2*np.pi*(52*t+.9*(1-np.exp(-t*45))))*np.exp(-t/.11)).astype(np.float32); add(x,modes(n_(.5),(184,395,870,1430,2210),(.05,.04,.05,.035,.02),(.5,.35,.16,.10,.06),'sp'+str(seed)),0); add(x,ticks_ir(2.2,lambda f:hp(f,300,1)*lp(f,5200,2),'br'),0,.55); return x*g
 def arena(): return hall('arena',3.0,.03,size=2.2)
 def spots(T):
     """twelve lamps struck round the rig, 0.17 s apart, as in the picture (s6.js); they get lighter once the narrator speaks"""
     M=T['marks']; a=M['spotsOn']; w=T['lines']['s6n1']['start']-a; x=buf(a,a+w+3.2); O=[0,11,5,6,3,8,2,9,1,10,4,7]
-    for i,o in enumerate(O): d=o*.17; add(x,pan(thunk(o%5),.8*np.cos((i+.5)/12*2*np.pi)),n_(d),.19*(1.0 if o==0 else .62)*(1 if d<w-.2 else .30))
+    for k,i in enumerate(O): d=k*.17; add(x,pan(thunk(k%5),.8*np.cos((i+.5)/12*2*np.pi)),n_(d),.19*(1.0 if k==0 else .62)*(1 if d<w-.2 else .30))
     r=rs('lamps'); n=len(x); t=np.arange(n)/SR; x+=.45*fconv(x,arena()); x+=noise(r,n,lambda f:sum(np.exp(-((f-k*120)/2)**2)/k for k in range(1,9)),2)*.0022*seg(t,[(0,0),(1.2,1),(n/SR-1.5,.6),(n/SR,0)])[:,None].astype(np.float32); return a,x,'spotlights'
+def swing(T):
+    """last wide of scene 6: ten lamps leave the platform and swing to the corner, staggered (s6.js: 152.3 + .13 k, 1.6 s each)"""
+    s0=152.3+T['marks']['bump3']-151.2; a=s0-.05; x=buf(a,s0+5.5); r=rs('swing'); O=[5,6,3,8,2,9,1,10,4,7]; m=n_(3.0); u=np.arange(m)/SR; e=np.sin(np.pi*np.clip(u/2.8,0,1))**2; y=np.zeros((m,2),np.float32)
+    for f0,g,pw in ((150,1,1),(330,.8,1.6),(700,.42,2.4)): y+=noise(r,m,lambda f:np.exp(-(np.log2(np.maximum(f,1)/f0)/.6)**2),2)*(g*e**pw)[:,None].astype(np.float32)
+    add(x,y*np.stack([np.interp(u,[0,2.8],[1.1,.55]),np.interp(u,[0,2.8],[.7,1.2])],1).astype(np.float32),n_(.05),.0125)
+    for k,i in enumerate(O):
+        n=n_(1.6); w=np.sin(np.pi*ctl(n)/1.6); p0=.8*np.cos((i+.5)/12*2*np.pi); z=look(table([1,.45,.5,.2,.15]),phase(92+9*k%31+70*w,n))*up(w**1.5,n)*.0030; add(x,pan(z.astype(np.float32),np.interp(np.arange(n),[0,n],[p0,.45])),n_(.05+k*.13)); add(x,pan(filt(thunk(k%5),lambda f:lp(f,1300,1)),.45),n_(.05+k*.13+1.6),.020)
+    add(x,pan(filt(thunk('all'),lambda f:lp(f,650,1)*pk(f,60,1,3)),.35),n_(.05+5*.13+1.6),.135)                                                                                                    # and settle, together, on something very small
+    x+=.50*fconv(x,arena()); return a,fade(x,.0,.3),'spotlights swing'
 def fog(T):
     M=T['marks']; a,b=T['scenes']['s6']; n=n_(b-a); t=np.arange(n)/SR+a; r=rs('fog'); m=len(ctl(n)); r0,r1=M['rise']; end=M['reveal']+.24
     g=seg(t,[(a,0),(a+.35,.9),(M['spotsOn'],1.0),(M['spotsOn']+1.1,.55),(r0,.35),(r0+.4,.9),(r1,.8),(end,.45),(end+.5,.07),(b-1,.06),(b,.06)]); x=noise(r,n,lambda f:hp(f,1800,1.5)*lp(f,9000,1.5)*pk(f,4200,1,3),2)*.0165*(1+.18*up(drift(r,m,3),n))[:,None].astype(np.float32); x*=g[:,None].astype(np.float32)
@@ -140,6 +164,7 @@ def platform(T):
     M=T['marks']; r0,r1=M['rise']; a=r0; n=n_(r1-r0+2.6); t=np.arange(n)/SR; tc=ctl(n); D=r1-r0; r=rs('platform'); m=len(tc); on=seg(t,[(0,0),(.25,1),(D-.12,1),(D,.0),(n/SR,0)]).astype(np.float32); x=np.zeros((n,2),np.float32); build=seg(t,[(0,.55),(D,1.0)]).astype(np.float32)
     x+=noise(r,n,lambda f:hp(f,26,2)*lp(f,85,3),2)*(.038*on*build)[:,None]*(1+.3*up(drift(r,m,6),n))[:,None].astype(np.float32); f=52+10*tc/D; sub=(look(table([1,.35,.2]),phase(f*.75,n))+.6*look(table([1,.3]),phase(f*.752+1.3,n)))*.029*on*build; x+=pan(sub.astype(np.float32),0)
     w=look(table([1,.5,.6,.25,.3,.12,.1]),phase(118+92*np.clip(tc/D,0,1)+1.5*drift(r,m,7),n))*.0085*on; x+=pan(w.astype(np.float32),-.2); x+=noise(r,n,lambda f:hp(f,700,1)*lp(f,3200,1))[:,None]*(.0055*on)[:,None]                                    # hydraulic pump and valve
+    q=n_(1.55); u=np.arange(q)/q; ir=noise(r,q,lambda f:hp(f,240,2)*lp(f,2400,1)*pk(f,520,3,6)*pk(f,1130,4,5))*(np.sin(np.pi*u)**.8)*(.6+.4*np.abs(np.sin(2*np.pi*(7*u+5*u*u)))); add(x,pan(ir.astype(np.float32),np.linspace(-.35,.35,q)),0,.022); add(x,pan(filt(thunk('iris'),lambda f:lp(f,1800,1)),.15),n_(1.5),.055)      # the floor slides open
     add(x,pan(thunk('start'),.1),0,.12); k=n_(D); add(x,pan(thunk('stop',1.0),0),k,.34); add(x,pan(modes(n_(1.2),(41,63,97,241),(.30,.22,.14,.06),(1,.7,.5,.3),'dock'),0),k,.17)
     x+=.30*fconv(x,arena()); return a,fade(x,.0,.2),'platform'
 def vacmotor(n,sp,load,seed):
@@ -154,26 +179,38 @@ def vacuum6(T):
     for i in range(1,5):
         d,e=M[f'drive{i}']; ev+=[(d,.80+.06*i,0),(M[f'bump{i}'],.52,1.0),(M[f'bump{i}']+.42,.30,0)]
         if f'back{i}' in M: p,q=M[f'back{i}']; ev+=[(p,.62,.15),(q,.30,0)]
+    W=[(144.55,144.95),(145.2,145.6),(148.75,149.1),(149.22,149.68),(149.74,150.0),(156.3,156.55),(156.55,156.8)]                    # little looks left and right (s6.js)
     ev.sort(key=lambda v:v[0]); sp=np.zeros(len(tc)); ld=np.zeros(len(tc))
     for t,s,l in ev: sp[tc>=t-1e-6]=s; ld[tc>=t-1e-6]=l
+    for p,q in W: sp=sp+.13*np.sin(np.pi*np.clip((tc-p)/(q-p),0,1))
     x=vacmotor(n,lag(sp,.13,.10),lag(ld,.03,.12),'launch'); x=x/rms(x[n_(M['drive1'][0]+.8-a):n_(M['bump1']-a)])*.024; v=T['lines']['s6v1']; y=np.zeros(n,np.float32)
     for i in range(1,5): add(y,bump(i),n_(M[f'bump{i}']-a),.150)
     for i in (1,3): add(y,filt(bump(i),lambda f:lp(f,900,1)),n_(M[f'bump{i}']+.80-a),.034)                    # it checks, politely, whether the wall is still there
-    x=x+y; s=pan(x,.0); return a,fade(s+.17*fconv(s,arena()),.03,.03),'vacuum at the launch'
+    for j,(p,q) in enumerate(W): k=n_(q-p); w=np.sin(np.pi*np.arange(k)/k)**1.2; add(y,(look(table([1,.3,.35,.1]),phase((430+60*(j%2))+240*np.sin(np.pi*ctl(k)/(q-p)),k))*w).astype(np.float32),n_(p-a),.0065)
+    x=x+y; s=pan(x,.0); near=seg(tt:=np.arange(n)/SR+a,[(a,.78),(138.98,.78),(139.02,1.05),(151.93,1.0),(151.97,.55),(b,.50)])[:,None].astype(np.float32); return a,fade(s*near+.17*fconv(s,arena()),.03,.03),'vacuum at the launch'
 def vacuum7(T):
-    M=T['marks']; a=M['vacEnter']; d=M['clockDead']; sl=M['slurp']; e=d+1.0; n=n_(e-a); tc=ctl(n)+a; t=np.arange(n)/SR+a; sp=np.where(tc<sl-.10,.72,np.where(tc<d,.55,0.)); ld=np.where((tc>=sl)&(tc<d),1.3,0.); r=rs('v7'); sp=sp*(1+.05*drift(r,len(tc),.8)); x=vacmotor(n,lag(sp,.2,.11),lag(ld,.08,.05),'evening')
-    x*=seg(t,[(a,0),(a+.6,1),(e,1)]).astype(np.float32); x/=rms(x[n_(1):n_(4)]); far=filt(x,lambda f:hp(f,120,1)*lp(f,520,2)); far/=rms(far[n_(1):n_(4)]); w=seg(t,[(a,0),(a+(sl-a)*.5,.35),(sl-.8,.9),(sl,1)]).astype(np.float32); y=(far*(1-w)+x*w)*seg(t,[(a,.0026),(a+(sl-a)*.5,.0058),(sl-1.2,.0125),(sl,.0165),(e,.0165)]).astype(np.float32); y*=seg(t,[(a,1),(d,1),(d+.05,.75),(d+.50,0),(e,0)]).astype(np.float32)
-    s=pan(y,seg(t,[(a,.75),(sl,-.25),(e,-.25)])); s+=.22*fconv(s,hall('parlour',1.3,.01,size=.8,bright=.85))*seg(t,[(a,1),(d+.15,1),(d+.65,0),(e,0)])[:,None].astype(np.float32); return a,fade(s,.02,.05),'vacuum in the evening'
+    """perspective follows the cuts in s7.js: under the desk, past the low camera, then small in the locked wide"""
+    M=T['marks']; a=M['vacEnter']; d=M['clockDead']; sl=M['slurp']; c1=162.5; c2=T['lines']['s7n1a']['start']-.1; e=d+1.0; n=n_(e-a); tc=ctl(n)+a; t=np.arange(n)/SR+a; sp=np.where(tc<sl-.15,.72,np.where(tc<d,.56,0.)); ld=np.where((tc>=sl-.15)&(tc<d),1.3,0.); r=rs('v7'); sp=sp*(1+.05*drift(r,len(tc),.8)); x=vacmotor(n,lag(sp,.2,.15),lag(ld,.08,.05),'evening')
+    x*=seg(t,[(a,0),(a+.6,1),(e,1)]).astype(np.float32); x/=rms(x[n_(1):n_(4)]); far=filt(x,lambda f:hp(f,120,1)*lp(f,620,2)); far/=rms(far[n_(1):n_(4)]); h=.02; w=seg(t,[(a,.05),(c1-h,.18),(c1+h,.85),(c2-.6,1),(c2-h,1),(c2+h,.42),(sl,.60),(e,.60)]).astype(np.float32)
+    g=seg(t,[(a,.0032),(c1-h,.0050),(c1+h,.0130),(c2-h,.0250),(c2+h,.0075),(sl-.2,.0085),(sl,.0125),(e,.0125)])*seg(t,[(a,1),(d,1),(d+.12,.70),(d+.46,0),(e,0)]); y=(far*(1-w)+x*w)*g.astype(np.float32); s=pan(y,seg(t,[(a,-.05),(c1-h,-.1),(c1+h,.45),(c2-h,-.10),(c2+h,-.02),(sl,-.32),(e,-.32)]))
+    s+=.20*fconv(s,hall('parlour',1.3,.01,size=.8,bright=.85))*seg(t,[(a,1),(d+.15,1),(d+.60,0),(e,0)])[:,None].astype(np.float32); return a,fade(s,.02,.05),'vacuum in the evening'
+def jhash(n):
+    """same integer hash as src/core/util.js, so the crackle falls on the same frames as the flicker"""
+    m=0xffffffff; x=((int(n)^0x9E3779B9)*0x85EBCA6B)&m; x^=x>>13; x=(x*0xC2B2AE35)&m; x^=x>>16; return x/4294967296
 def cord(T):
-    """slurp, plug pop, the clock's last fizz"""
-    M=T['marks']; a=M['slurp']; d=M['clockDead']; D=d-a; n=n_(D+1.0); x=np.zeros((n,2),np.float32); k=n_(D-.015); u=np.arange(k)/k; r=rs('cord')
+    """slurp; the plug pops out as the clock starts to flicker (clockDead-.32); crackle on the dim frames of s7.js; the clock dies"""
+    M=T['marks']; a=M['slurp']; d=M['clockDead']; D=d-a; n=n_(D+1.0); x=np.zeros((n,2),np.float32); k=n_(D-.06); P=D-.32; u=np.arange(k)/k; r=rs('cord')
     rate=34+190*u**1.7; ph=np.cumsum(rate)/SR; saw=(1-(ph%1))**6*2-.4; nz=noise(r,k,lambda f:hp(f,300,1)*lp(f,5200,1)); src=(saw*(.6+.5*nz)).astype(np.float32); y=np.zeros(k,np.float32); B=7                                           # ridged rubber pulled through a small mouth
     for i in range(B):
         c=430*2**(i*.42); band=filt(src,lambda f:np.exp(-(np.log2(np.maximum(f,1)/c)/.22)**2),4096); y+=band/rms(band)*np.exp(-((u*(B-1)-i)/.85)**2).astype(np.float32)
     zz=look(table([1,.5,.35,.2,.1]),phase(np.interp(np.arange(k//CB+2)*CB/k,[0,1],[0,1])**1.5*760+190,k)); y=(y*.055+zz*.020*(1+.0*u))*(np.minimum(np.arange(k)/n_(.012),1)*(.55+.45*u)); y=np.tanh(y*3)/3; add(x,pan(fade(y.astype(np.float32),.003,.012),-.28),0); add(x,pan(ticks_ir(2.6,lambda f:hp(f,350,1)*lp(f,3000,2),'grab'),-.28),0,.055)      # the brush catches the cord
     for q,g in ((.16,.5),(.33,.7),(.47,.9),(.58,1)): 
-        if q<D-.03: add(x,pan(ticks_ir(2.4,lambda f:hp(f,250,1)*lp(f,2300,2),'whip'),-.3),n_(q),.05*g)                                                                                     # slack hitting the skirting board
-    m=n_(.09); t=np.arange(m)/SR; pop=(np.sin(2*np.pi*(230*t+780*.012*(1-np.exp(-t/.012))))*np.exp(-t/.020)).astype(np.float32); i=n_(D); add(x,pan(pop,-.3),i,.30); add(x,pan(ticks_ir(1.2,lambda f:hp(f,700,1)*lp(f,7000,2),'pin'),-.3),i,.15)
+        if abs(q-P)>.05 and q<D-.03: add(x,pan(ticks_ir(2.4,lambda f:hp(f,250,1)*lp(f,2300,2),'whip'),-.3),n_(q),.05*g)                                                                                     # slack hitting the skirting board
+    m=n_(.09); t=np.arange(m)/SR; pop=(np.sin(2*np.pi*(230*t+780*.012*(1-np.exp(-t/.012))))*np.exp(-t/.020)).astype(np.float32); i=n_(P); add(x,pan(pop,-.42),i,.30); pin=ticks_ir(1.2,lambda f:hp(f,700,1)*lp(f,7000,2),'pin'); add(x,pan(pin,-.42),i,.15)
+    for fr in range(int(np.ceil((d-.32)*30-.01)),int(d*30)):                                                                                                                                     # the LEDs stutter: a spit of electricity on every dark frame
+        fl=1+(fr/30-d)/.32
+        if fl>0 and jhash(fr*31+7)<.42+.2*fl: q=n_(.034); w=np.arange(q)/SR; z=(noise(r,q,lambda f:hp(f,1400,2)*lp(f,7500,2))*np.abs(np.sin(2*np.pi*120*w))**2+.6*np.sign(np.sin(2*np.pi*120*w))*.35).astype(np.float32); add(x,pan(fade(z,.001,.008),-.32),n_(fr/30-a),.034); add(x,pan(pin,-.32),n_(fr/30-a),.040)
+    i=n_(D); add(x,pan(pin,-.32),i,.19); add(x,pan(modes(n_(.12),(205,410,890),(.022,.015,.009),(1,.5,.25),'relay'),-.32),i,.19)
     m=n_(.42); t=np.arange(m)/SR; fz=noise(r,m,lambda f:hp(f,2200,2)*lp(f,8500,2))*(np.abs(np.sin(2*np.pi*60*t))**3)*np.exp(-t/.075)*(1+1.2*(white(r,m)>1.9)); dn=look(table([1,.4,.25]),phase(620*np.exp(-ctl(m)/.13)+48,m))*np.exp(-t/.14); add(x,pan(fade((fz*.030+dn*.030).astype(np.float32),.001,.1),-.32),i+n_(.004))
     x+=.22*fconv(x,small())*seg(np.arange(n)/SR,[(0,1),(D+.35,1),(D+.6,0),(n/SR,0)])[:,None].astype(np.float32); return a,fade(x,.0,.05),'cord and clock death'
-JOBS=[server_hall,room2,room5,room7,clock_ticks,buzzers,resets,pages,mugs,deadair,projector,schoolroom,marker,night,spots,fog,platform,vacuum6,vacuum7,cord]
+JOBS=[server_hall,room2,room5,room7,clock_ticks,buzzers,resets,pages,mugs,deadair,projector,schoolroom,marker,night,spots,swing,fog,platform,vacuum6,vacuum7,cord]
