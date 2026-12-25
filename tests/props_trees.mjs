@@ -1,0 +1,5 @@
+// Lists trees (not shrubs) standing in the camp area: node tools/run.mjs --own props --script tests/props_trees.mjs --quality medium
+export default async ({ ev, log }) => {
+  const r = await ev(`const o=[],kinds=[]; game.scene.updateMatrixWorld(true); game.scene.traverse(m=>{ if(!m.isInstancedMesh||!m.geometry.attributes.aLeaf) return; m.geometry.computeBoundingSphere(); const R=m.geometry.boundingSphere.radius; kinds.push([m.name,+R.toFixed(1),m.count,m.instanceMatrix.count]); if(R<2) return; const a=m.instanceMatrix.array; for(let i=0;i<m.instanceMatrix.count;i++){ const x=a[i*16+12],z=a[i*16+14]; if(z>176&&z<224&&Math.abs(x)<60) o.push([Math.round(x),Math.round(z)]); } }); return {kinds,o};`);
+  log(JSON.stringify(r.kinds)); const M = Array.from({ length: 24 }, () => Array(60).fill('.')); for (const [x, z] of r.o) { const j = Math.floor((z - 176) / 2), i = Math.floor((x + 60) / 2); if (M[j] && M[j][i]) M[j][i] = 'T'; } M.forEach((l, j) => log(String(176 + j * 2) + ' ' + l.join('')));
+};

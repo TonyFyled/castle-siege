@@ -1,0 +1,14 @@
+// Real left clicks on the canvas must select what is under the cursor and open its panel.
+export default async ({ ev, ff, log, page, shot }) => {
+  let bad = 0; const ok = (n, c, x = '') => { if (!c) bad++; log(`${c ? 'ok  ' : 'FAIL'} ${n} ${x}`); };
+  await ev(`game.ui.testVisible=true; game.state.startGame(); game.economy.addGold(2500,'x'); game.build.buy('archer',13,46,0); game.build.buy('cannon',-13,46,0); game.build.buy('mage',-22,20,0); game.build.buy('spikes',0,60,0); game.build.hire()`); await ff(5);
+  const at = (expr) => ev(`const o=${expr}; const v=o.p.clone(); v.y+=o.h; v.project(game.camera); const r=game.renderer.domElement.getBoundingClientRect(); return [r.left+(v.x*0.5+0.5)*r.width, r.top+(0.5-v.y*0.5)*r.height]`);
+  const click = async (name, expr, want) => { const p = await at(expr); await page.mouse.move(...p); await page.mouse.click(...p); await ff(0.3); const s = await ev(`const e=game.build.selected; return [e&&(e.type||e.kind), document.querySelector('.ledger h3,.ledger h2')?.textContent]`); ok('click ' + name, s[0] === want, JSON.stringify(s)); await page.keyboard.press('Escape'); await ff(0.1); };
+  await click('archer tower', `{p:game.defense.structures[0].position,h:7}`, 'archer'); await click('cannon tower', `{p:game.defense.structures[1].position,h:6}`, 'cannon'); await click('spikes', `{p:game.defense.structures[3].position,h:0.8}`, 'spikes'); await click('gate', `{p:game.world.gate.position,h:4}`, 'gate'); await click('keep', `{p:game.world.keep.position,h:22}`, 'keep');
+  const empty = await ev(`return game.build.selected`); ok('Escape clears the selection', !empty);
+  // an attacker whose chest is really on the open canvas, not off screen or behind the HUD
+  await ev(`game.waves.wave=5; game.waves.startNextWave(); window.__see=()=>{ const cv=game.renderer.domElement; for(const e of game.enemies.getActiveEnemies()){ const v=e.position.clone(); v.y+=e.height*0.5; v.project(game.camera); const x=(v.x*0.5+0.5)*innerWidth,y=(0.5-v.y*0.5)*innerHeight; if(v.z<1&&x>0&&y>0&&x<innerWidth&&y<innerHeight&&document.elementFromPoint(x,y)===cv) return [x,y,e.type,e.uid]; } return null }`);
+  let hit = null; for (let i = 0; i < 40 && !hit; i++) { await ff(2); hit = await ev(`return __see()`); }
+  ok('an attacker is in view', !!hit); if (hit) { await page.mouse.move(hit[0], hit[1]); await page.mouse.click(hit[0], hit[1]); await ff(0.1); const s = await ev(`const e=game.build.selected; return [e&&e.type, e&&e.team, document.querySelector('.ledger h3,.ledger h2')?.textContent]`); ok('click enemy', s[1] === 'attacker', JSON.stringify([hit, s])); }
+  await ff(3); await ev(`game.build.select(game.defense.structures[0])`); await ff(0.2); await page.waitForTimeout(400); await shot('shots/economy/final_night.png'); log(bad ? bad + ' FAILED' : 'PICK CHECKS PASS');
+};

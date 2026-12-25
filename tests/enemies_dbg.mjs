@@ -1,0 +1,1 @@
+export default async ({ ev, ff, log }) => { await ev(`game.state.startGame()`); await ev(process.env.PRE); const n = +(process.env.N || 6); for (let i = 0; i < n; i++) { await ff(+(process.env.DT || 5)); log(JSON.stringify(await ev(process.env.Q))); } };

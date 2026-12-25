@@ -1,0 +1,15 @@
+{
+  "name": "castle-siege",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A 3D medieval castle siege game in one HTML file, built with Three.js",
+  "scripts": {
+    "build": "node tools/build.mjs --own all --out public/index.html",
+    "build:file": "node tools/build.mjs --own all --out castle-siege.html",
+    "test": "bash tools/qa.sh castle-siege.html"
+  },
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.170.0"
+  }
+}

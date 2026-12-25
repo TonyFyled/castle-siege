@@ -1,0 +1,5 @@
+export default async ({ ev, ff, shot, page }) => {
+  const S = async (n) => { await page.waitForTimeout(700); await shot(`shots/economy/${n}.png`); };
+  await ev(`game.ui.testVisible=true; game.ui.testCoach=true; game.ui.prefs.coached=false`); await ff(1); await S('look_title'); await page.keyboard.press('Enter'); await ff(5); await S('look_coach'); await ev(`game.ui.coach.step(3)`); await ff(0.2); await page.waitForTimeout(300); await page.keyboard.press('KeyL'); await ff(3); await S('look_lanes');
+  await ev(`game.ui.coach.end(); game.build.toggleLanes(false); game.economy.addGold(3000,'x'); for(const q of [[13,24],[-13,24]]) game.build.buy('archer',q[0],q[1],0); game.build.buy('cannon',24,21,0); game.waves.wave=4; game.waves.startNextWave()`); await ff(6); await ev(`game.enemies.spawnGroup('infantry',14,'center'); const E=game.enemies.getActiveEnemies(); E.forEach((e,i)=>{e.position.set(-8+(i%7)*2.4,12,58+(i%3)*3)}); game.damage.applyDamage(game.world.walls[3],700,null,{}); game.damage.applyDamage(game.world.walls[2],5000,null,{})`); await ff(3); await S('look_night');
+};

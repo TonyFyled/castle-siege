@@ -1,0 +1,6 @@
+// node tools/publish.mjs <world|props|enemies|defense|economy|fx> [--force]
+// Smoke-tests your working copy against the other published subsystems (boot, start game, one night, 12 s of combat, render day+night) then snapshots src/<name> -> published/<name>.
+import { execFileSync } from 'child_process'; import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), name = process.argv[2]; if (!['world', 'props', 'enemies', 'defense', 'economy', 'fx'].includes(name)) { console.error('usage: publish.mjs <subsystem>'); process.exit(2); }
+if (!process.argv.includes('--force')) { try { execFileSync('node', [path.join(root, 'tools/run.mjs'), '--own', name, '--quality', 'low', '--size', '480x270', '--script', path.join(root, 'tests/smoke.mjs')], { stdio: 'inherit' }); } catch { console.error('SMOKE TEST FAILED — not published'); process.exit(1); } }
+const dst = path.join(root, 'published', name), tmp = dst + '.new', old = dst + '.old'; fs.rmSync(tmp, { recursive: true, force: true }); fs.rmSync(old, { recursive: true, force: true }); fs.cpSync(path.join(root, 'src', name), tmp, { recursive: true }); if (fs.existsSync(dst)) fs.renameSync(dst, old); fs.renameSync(tmp, dst); fs.rmSync(old, { recursive: true, force: true }); console.log('published', name);

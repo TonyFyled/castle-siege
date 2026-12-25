@@ -1,0 +1,17 @@
+// Effect gallery: node tools/run.mjs --own fx --quality high --size 960x540 --script tests/fx-gallery.mjs   (env SETS=explosion,frost  NIGHT=0|1)
+const SETS = {
+  explosion: { at: [30, 62], cam: [30, 7, 84], look: [30, 2.5, 62], js: `fx.spawn('explosion',P,{scale:1.3})`, t: [0.06, 0.25, 0.8, 2.2] },
+  meteor: { at: [30, 70], cam: [30, 22, 125], look: [30, 6, 70], js: `fx.spawn('meteorImpact',P,{scale:1})`, t: [0.1, 0.5, 1.6, 4] },
+  frost: { at: [30, 62], cam: [30, 20, 88], look: [30, 0, 62], js: `fx.spawn('frostNova',P,{radius:10,duration:5.5})`, t: [0.15, 0.6, 2.5, 5] },
+  runes: { at: [30, 62], cam: [30, 14, 80], look: [30, 0, 62], js: `fx.spawn('summon',P.clone().add({x:-8,y:0,z:0}),{radius:3.4,duration:4}); fx.spawn('runeCircle',P,{radius:3.6,duration:4,kind:'meteor'}); fx.spawn('runeCircle',P.clone().add({x:8,y:0,z:0}),{radius:3.4,duration:4,kind:'cast'})`, t: [0.4, 1.8] },
+  cannon: { at: [30, 62], cam: [22, 9, 78], look: [32, 4, 62], js: `P.y+=3; fx.spawn('muzzle',P,{dir:P.clone().set(1,.1,0),scale:1.2})`, t: [0.04, 0.2, 0.7, 1.8] },
+  bolts: { at: [30, 62], cam: [30, 12, 90], look: [30, 6, 62], js: `const a=[P.clone().set(18,16,58),P.clone().set(28,P.y+1.2,63),P.clone().set(35,P.y+1.2,60),P.clone().set(41,P.y+1.2,64)]; fx.lightning(a,{}); fx.spawn('lightningImpact',a[1]); fx.attach('shield',P.clone().set(22,P.y+1,70),{radius:2.6,color:0x6fa8ff}); fx.attach('charge',P.clone().set(18,16,58),{color:0x7fb8ff,duration:3})`, t: [0.05, 0.5] },
+  stone: { at: [30, 62], cam: [30, 6, 78], look: [30, 2.5, 62], js: `fx.spawn('stoneBurst',P.clone().add({x:-5,y:1,z:0}),{scale:1.2}); fx.spawn('woodBurst',P.clone().add({x:0,y:1,z:0}),{}); fx.spawn('groundSlam',P.clone().add({x:7,y:0,z:0}),{radius:5})`, t: [0.2, 0.8, 3] },
+  repro: { at: [30, 62], cam: [2, 12, 84], look: [2, 12, 44], js: `const v=(x,z,y=0)=>P.clone().set(x,game.world.heightAt(x,z)+y,z); fx.spawn('runeCircle',v(10,52),{radius:6,duration:5,kind:'meteor'}); fx.spawn('summon',v(-10,50),{radius:5,duration:5}); fx.spawn('explosion',v(26,48,1),{scale:1.5}); fx.lightning([v(0,40,22),v(2,56,1),v(12,62,1),v(20,58,1)],{})`, t: [0.08, 0.35, 0.9, 2.2] },
+  fires: { at: [30, 62], cam: [30, 5, 74], look: [30, 2, 62], js: `fx.spawn('groundFire',P,{radius:2.6,duration:9}); fx.fire(P.clone().add({x:-6,y:1,z:0}),{kind:'torch'}); fx.fire(P.clone().add({x:-4,y:0.3,z:0}),{kind:'brazier'}); fx.fire(P.clone().add({x:6,y:0.2,z:0}),{kind:'campfire',scale:1.3}); fx.spawn('smokeColumn',P.clone().add({x:11,y:0,z:-6}),{duration:9,scale:1}); fx.spawn('oilSplash',P.clone().add({x:0,y:0,z:6}),{})`, t: [1, 4] },
+};
+export default async ({ ev, ff, cam, shot, night, log }) => {
+  const names = (process.env.SETS || Object.keys(SETS).join(',')).split(','), nights = (process.env.NIGHT || '0,1').split(',').map(Number);
+  await ev(`game.state.startGame(); document.getElementById('ui').style.display='none'`); await ff(0.2); await ev(`game.debug.frame(); game.debug.frame()`);
+  for (const n of nights) for (const k of names) { const s = SETS[k]; await night(n); await cam([...s.cam, ...s.look]); await ev(`game.fx.reset(); const {fx}=game; const P=game.world.keep.position.clone().set(${s.at[0]},0,${s.at[1]}); P.y=game.world.heightAt(P.x,P.z); game.camera.position.y+=P.y; game.camera.updateMatrixWorld(); ${s.js}`); let t = 0; for (const a of s.t) { await ff(a - t); t = a; await shot(`shots/fx/${k}-${n ? 'n' : 'd'}-${String(a).replace('.', '_')}.png`); } log(k, JSON.stringify(await ev(`return game.fx.stats()`))); }
+};

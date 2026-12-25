@@ -1,0 +1,11 @@
+import fs from 'fs';
+export default async ({ ev, ff, shot, log, page }) => {
+  const only = (process.env.SHOTS || '').split(',').filter(Boolean), S = async (n) => { if (!only.length || only.includes(n)) { await page.waitForTimeout(700); await shot(`shots/economy/${n}.png`); } };
+  await ev(`game.ui.testVisible=true; game.ui.testCoach=${!!process.env.COACH}`); await ff(0.5); await S('title'); await page.keyboard.press('Enter'); await ff(1); log(JSON.stringify(await ev(`return {phase:game.state.phase,active:game.ui.menus.active,focus:document.activeElement.className}`)));
+  await ff(4); await S('day'); await page.keyboard.press('KeyC'); await ff(0.4); await S('castle'); await page.keyboard.press('Escape'); await ff(0.1);
+  await ev(`game.economy.addGold(900,'test'); const s=game.build.buy('mage',-14,18,0); game.build.buy('archer',16,20,0); s.hp*=.6; game.build.select(s)`); await ff(0.5); await page.hover('.tile:nth-child(2)'); await page.waitForTimeout(500); await S('tower');
+  await page.mouse.move(640, 300); await page.keyboard.press('Escape'); await page.keyboard.press('KeyN'); await ff(8); await ev(`game.enemies.spawn('ogre',{x:4,z:90},{lane:'center'}); for(const i of [1,4]) game.damage.applyDamage(game.world.walls[i],400,null,{}); game.damage.applyDamage(game.world.gate,1100,null,{}); game.build.targeting='frost'`); await page.mouse.move(700, 420); await ff(1.2); await S('night');
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await ff(0.6); log('menu', await ev(`return game.ui.menus.active+' '+game.paused`)); await S('pause'); await page.keyboard.press('Escape'); await page.keyboard.press('KeyH'); await ff(0.6); await S('guide'); await page.keyboard.press('Escape'); await ff(0.2);
+  await page.keyboard.press('Escape'); await ev(`game.ui.menus.open('settings')`); await ff(0.6); await S('settings'); await page.keyboard.press('Escape'); log('after settings back', await ev(`return game.ui.menus.active`)); await page.keyboard.press('Escape'); await ff(0.2); log('resumed', await ev(`return game.ui.menus.active+' '+game.paused`));
+  await ev(`game.damage.applyDamage(game.world.keep,1e9,null,{})`); await ff(9); await S('over'); log('over', JSON.stringify(await ev(`return {a:game.ui.menus.active,p:game.state.phase}`))); void fs;
+};

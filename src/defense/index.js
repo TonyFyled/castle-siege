@@ -1,0 +1,32 @@
+import * as THREE from 'three';
+import { STRUCTURES, SPELLS } from '@core/config.js';
+import { EV } from '@core/events.js';
+import { nextId } from '@core/utils.js';
+import { createDamageSystem } from './damage.js';
+import { createProjectileSystem } from './projectiles.js';
+import { DamageMap } from './damageLayer.js';
+import { createGarrison } from './garrison.js';
+import { createTowers } from './towers.js';
+import { createHologram } from './rig.js';
+import { createDestruction } from './destruction.js';
+import { createPick } from './pick.js';
+import { createSpells } from './spells.js';
+import { createWorks } from './works.js';
+export async function createDefense(game) {
+  const { bus } = game, dmg = new DamageMap(game.renderer), damage = createDamageSystem(game), projectiles = createProjectileSystem(game), garrison = createGarrison(game, 96), towers = createTowers(game, dmg, garrison), hologram = createHologram(towers.rigs), ruin = createDestruction(game, dmg, damage), spells = createSpells(game, towers, damage, dmg);
+  const works = createWorks(game, garrison, towers), crews = works.crews;
+  const defense = {
+    structures: towers.structures, crews, upgrades: { oil: 0, walls: 0, gate: 0 }, dmg, garrison, towers,
+    createGhost(type) { const d = STRUCTURES[type]; return hologram(towers.rigs[type] ? type : 'spikes', d.radius || 1.5, d.height || 2); },
+    canPlace: towers.canPlace, stat: towers.stat, range: towers.range, upgrade: (s, track) => (s.kind === 'worker' ? works.upgradeCrew(s, track) : towers.upgrade(s, track)), remove: towers.remove,
+    place(type, pos, yaw = 0) { return type === 'repair' ? works.hire() : towers.place(type, pos, yaw); },
+    setCastleUpgrade(k, l) { defense.upgrades[k] = l; ruin.setUpgrade(k, l); }, pick: createPick(game, towers.structures, crews), ruin, keepCollapse: ruin.keepCollapse, groundLift: ruin.rubble.heightAt,
+    spells, hasSpell: () => spells.spellStatus('lightning').available, castSpell: spells.castSpell, spellStatus: spells.spellStatus, setAuto: spells.setAuto,
+    works, oilStatus: works.oilStatus, pourOil: works.pourOil,
+    postInit() { bus.on(EV.ENEMY_KILLED, (e) => towers.creditKill(e.source)); },
+    fixedUpdate(h) { towers.fixedUpdate(h); spells.fixedUpdate(h); works.fixedUpdate(h); ruin.fixedUpdate(h); },
+    update(dt) { towers.update(dt); ruin.update(dt); spells.update(dt); works.update(dt); garrison.crowd.commit(); dmg.commit(); },
+    reset() { towers.reset(); garrison.reset(); works.reset(); ruin.reset(); spells.reset(); defense.upgrades.oil = defense.upgrades.walls = defense.upgrades.gate = 0; dmg.commit(); },
+  };
+  return { damage, projectiles, defense };
+}

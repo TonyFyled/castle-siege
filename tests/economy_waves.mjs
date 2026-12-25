@@ -1,0 +1,11 @@
+export default async ({ ev, ff, log }) => {
+  let bad = 0; const ok = (n, c, x = '') => { if (!c) bad++; log(`${c ? 'ok  ' : 'FAIL'} ${n} ${x}`); };
+  await ev(`game.cameraCtl.free=true; window.__n={end:0,start:0}; game.bus.on(game.EV.WAVE_END,()=>window.__n.end++); game.bus.on(game.EV.WAVE_START,()=>window.__n.start++); game.state.startGame(); window.__fu=game.enemies.fixedUpdate; game.enemies.fixedUpdate=()=>{}; game.waves.startNextWave()`);
+  ok('second horn ignored', (await ev(`return game.waves.startNextWave()`)) === false && (await ev(`return game.waves.wave`)) === 1);
+  await ff(30); const a = await ev(`return [game.waves.alive, game.waves.active, game.economy.gold]`); ok('host stands idle', a[0] === 13 && a[1], JSON.stringify(a)); await ev(`game.setPaused(true)`); await ff(80); ok('watchdog sleeps while paused', (await ev(`return game.waves.alive`)) === 13); await ev(`game.setPaused(false)`);
+  await ff(75); const b = await ev(`return {n:window.__n,alive:game.waves.alive,ph:game.state.phase,kills:game.economy.stats.kills,gold:game.economy.gold,nights:game.economy.stats.nights}`); ok('stragglers purged, no bounty, night ends once', b.alive === 0 && b.n.end === 1 && b.n.start === 1 && b.kills === 0 && b.nights === 1 && b.gold === 650 + 140 + 36, JSON.stringify(b));
+  // cap: a huge night queues behind LIMITS.enemies
+  await ev(`game.waves.wave=21; if(game.state.phase==='dawn') game.state.set('day'); game.waves.startNextWave()`); let peak = 0; for (let i = 0; i < 24; i++) { await ff(5); peak = Math.max(peak, await ev(`return game.enemies.getActiveEnemies().length`)); } const c = await ev(`return [game.waves.spawned,game.waves.total]`); ok('enemy cap respected', peak <= 130 && peak > 100, `peak ${peak} spawned ${c}`);
+  await ev(`for(const e of game.enemies.getActiveEnemies().slice(0,60)) game.damage.applyDamage(e,1e6,null,{})`); await ff(8); const d = await ev(`return [game.waves.spawned,game.waves.total,game.enemies.getActiveEnemies().length]`); ok('queue refills when room appears', d[0] > c[0] || c[0] === c[1], JSON.stringify(d));
+  await ev(`game.reset()`); await ff(1); ok('reset clears the host', (await ev(`return game.enemies.getActiveEnemies().length+game.waves.wave+(game.waves.active?1:0)`)) === 0); log(bad ? bad + ' FAILED' : 'WAVE CHECKS PASS');
+};

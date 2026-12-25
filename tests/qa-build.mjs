@@ -1,0 +1,26 @@
+import { setup } from './qa-lib.mjs';
+export default async (api) => {
+  const { page, ev, ff, cam, shot, log } = api; const { ok, cnt, spots, place, newGame, done } = await setup(api, 'build');
+  ok(1, 'Loads', await ev(`return !!game.ready && game.managers.length>=13`));
+  await page.waitForTimeout(300); await page.getByRole('button', { name: /begin the siege/i }).first().click(); await ff(1); await page.waitForTimeout(1200); ok(2, 'New game starts in day 1', (await ev(`return game.state.phase`)) === 'day');
+  await ev(`game.economy.addGold(6000,'test')`);
+  const { front, outs } = await spots(); log(`legal spots: ${front.length} inside, ${outs.length} outside`);
+  await cam([front[0][0] + 25, 60, front[0][1] + 40, front[0][0], 12, front[0][1]]); await ev(`game.camera.updateMatrixWorld()`);
+  const before = await ev(`return game.defense.structures.length`); await page.keyboard.press('Digit1'); await ff(0.1);
+  const p = await ev(`const v=game.camera.position.clone().set(${front[0][0]},game.world.heightAt(${front[0][0]},${front[0][1]}),${front[0][1]}).project(game.camera);return [(v.x*.5+.5)*innerWidth,(-v.y*.5+.5)*innerHeight]`);
+  await page.mouse.move(p[0] - 5, p[1]); await page.mouse.move(p[0], p[1]); await ff(0.1); await page.mouse.down(); await page.mouse.up(); await ff(2);
+  ok(3, 'Archer tower built with real mouse input', (await ev(`return game.defense.structures.filter(s=>s.type==='archer').length`)) > 0, `structures ${before} -> ${await ev(`return game.defense.structures.length`)}`);
+  await page.keyboard.press('Digit2'); await ff(0.1); const pl = await ev(`return game.build.placing`); await page.keyboard.press('Escape'); await ff(0.1); ok(3.5, 'Escape cancels placement without pausing', pl === 'cannon' && (await ev(`return !game.build.placing && !game.paused`)));
+  ok(4, 'Cannon tower built', await place('cannon', front[1])); ok(5, 'Mage tower built', await place('mage', front[2])); await place('archer', front[3]); await place('cannon', front[4] || front[3]); await ff(2.5);
+  const up = await ev(`const s=game.defense.structures.find(s=>s.type==='archer'); const a=game.defense.stat(s,'damage'); game.defense.upgrade(s,'damage'); return [a,game.defense.stat(s,'damage')]`); ok(6, 'Upgrade raises stats', up[1] > up[0], up.join(' -> '));
+  const sp = outs[0]; ok(7, 'Spike trap placed', await ev(`return !!game.defense.place('spikes',{x:${sp[0]},z:${sp[1]}},0)`));
+  ok(8, 'Repair crew deployed', await ev(`game.defense.place('repair',{x:0,z:0},0); return game.defense.crews.length>0`));
+  await cam([78, 62, 108, 0, 10, 18]); await shot('shots/qa/day.png');
+  await ev(`game.waves.startNextWave()`); await ff(8); ok(9, 'First night starts', (await ev(`return game.state.phase`)) === 'night' && (await ev(`return game.world.env.night`)) > 0.5, `night=${(await ev(`return game.world.env.night`)).toFixed(2)}`);
+  const e0 = await ev(`return game.enemies.getActiveEnemies().map(e=>[e.uid,e.position.x,e.position.z])`); await ff(6); const e1 = await ev(`return game.enemies.getActiveEnemies().map(e=>[e.uid,e.position.x,e.position.z,e.state])`);
+  const moved = e1.filter((a) => { const b = e0.find((q) => q[0] === a[0]); return b && Math.hypot(a[1] - b[1], a[2] - b[2]) > 4; }).length; ok(10, 'Enemies spawn and navigate', e1.length > 3 && moved > 2, `${e1.length} active, ${moved} moved >4 m`);
+  await shot('shots/qa/night.png');
+  await ff(50); const kills = await ev(`return game.economy.stats.kills`); ok(11, 'Towers acquire targets and kill', kills > 0, `${kills} kills`); ok(15, 'Kills pay gold', (await ev(`return (window.__log['gold:changed']||[]).length`)) > 0 && kills > 0);
+  let g = 0; while ((await ev(`return game.state.phase`)) === 'night' && g++ < 40) await ff(5); await ff(8); ok(19, 'Dawn returns after the wave', (await ev(`return game.state.phase`)) === 'day' && (await ev(`return game.world.env.night`)) < 0.3, `phase=${await ev(`return game.state.phase`)} night=${(await ev(`return game.world.env.night`)).toFixed(2)}`);
+  await done();
+};

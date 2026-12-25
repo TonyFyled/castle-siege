@@ -1,0 +1,6 @@
+export default async ({ ev, ff, cam, shot }) => {
+  await ev(`document.getElementById('ui').style.display='none'; game.state.startGame(); window.W=game.world; window.hit=(t,a,x,y,type='siege')=>{ const w=t.def; game.damage.applyDamage(t,a,null,{type,point:W.keep.position.clone().set(w.x+Math.cos(w.yaw)*x+Math.sin(w.yaw)*1.7,12+y,w.z-Math.sin(w.yaw)*x+Math.cos(w.yaw)*1.7)}); }; const a=W.walls[4],b=W.walls[3]; hit(a,150,-1.6,5.5); hit(a,150,1.6,3.6); hit(a,140,.6,6.6); hit(b,900,0,4); game.defense.place('cannon',{x:26,z:52},0); `);
+  const w = await ev(`const d=W.walls[4].def,e=W.walls[3].def; return [d.x,d.z,e.x,e.z,d.normal.x,d.normal.z]`); await ff(2.1); await ev(`const s=game.defense.structures[0]; game.damage.applyDamage(s,190,null,{type:'siege',point:s.position.clone().add({x:-1,y:3,z:3.3})}); game.damage.applyDamage(s,130,null,{type:'siege',point:s.position.clone().add({x:1,y:5,z:3.2})});`); await ff(9);
+  await cam([w[0] + w[4] * 12 - 1, 17, w[1] + w[5] * 12, w[0], 16.4, w[1]]); await shot('shots/defense/c1.png'); await cam([w[2] + w[4] * 10 + 3, 18, w[3] + w[5] * 10, w[2], 14, w[3]]); await shot('shots/defense/c2.png');
+  await cam([19, 19, 62, 26, 15.5, 52]); await shot('shots/defense/c3.png');
+};
