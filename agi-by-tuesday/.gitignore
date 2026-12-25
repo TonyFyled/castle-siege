@@ -1,0 +1,7 @@
+node_modules/
+frames/
+shots/
+__pycache__/
+audio/stems/
+out/mix.wav
+out/sound_check/

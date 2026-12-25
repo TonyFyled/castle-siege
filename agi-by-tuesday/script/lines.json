@@ -1,0 +1,305 @@
+{
+ "voices": {
+  "N": {
+   "role": "NARRATOR",
+   "name": "Oliver - Clean, British and Steady",
+   "voice_id": "L1aJrPa7pLJEyYlh3Ilq",
+   "model": "eleven_multilingual_v2",
+   "settings": {
+    "stability": 0.55,
+    "similarity_boost": 0.8,
+    "style": 0.15,
+    "use_speaker_boost": true,
+    "speed": 0.92
+   }
+  },
+  "C": {
+   "role": "CHAD",
+   "name": "Liam - Energetic, Social Media Creator",
+   "voice_id": "TX3LPaxmHKxFdv7VOQHJ",
+   "model": "eleven_v3",
+   "settings": {
+    "stability": 0.5,
+    "similarity_boost": 0.8
+   }
+  },
+  "V": {
+   "role": "ROBOT VACUUM",
+   "name": "Eva - Futuristic Robot Helper",
+   "voice_id": "weA4Q36twV5kwSaTEL0Q",
+   "model": "eleven_multilingual_v2",
+   "settings": {
+    "stability": 0.9,
+    "similarity_boost": 0.7,
+    "style": 0.0,
+    "speed": 0.9
+   }
+  }
+ },
+ "lines": [
+  {
+   "id": "s1n1",
+   "scene": 1,
+   "who": "N",
+   "tts": "Artificial general intelligence. A machine as clever as any human. Humanity has dreamed of it for...",
+   "sub": [
+    "artificial general intelligence.",
+    "a machine as clever as any human.",
+    "humanity has dreamed of it for\u2014"
+   ]
+  },
+  {
+   "id": "s1c1",
+   "scene": 1,
+   "who": "C",
+   "tts": "[excited] Tuesday!",
+   "sub": [
+    "tuesday."
+   ]
+  },
+  {
+   "id": "s1n2",
+   "scene": 1,
+   "who": "N",
+   "tts": "I'm sorry?",
+   "sub": [
+    "i'm sorry?"
+   ]
+  },
+  {
+   "id": "s1c2",
+   "scene": 1,
+   "who": "C",
+   "tts": "[excited] It's coming Tuesday. I saw a thread.",
+   "sub": [
+    "it's coming tuesday. i saw a thread."
+   ]
+  },
+  {
+   "id": "s1n3",
+   "scene": 1,
+   "who": "N",
+   "tts": "Very well.",
+   "sub": [
+    "...very well."
+   ]
+  },
+  {
+   "id": "s2n1",
+   "scene": 2,
+   "who": "N",
+   "tts": "This is the natural habitat of the Tuesday believer.",
+   "sub": [
+    "this is the natural habitat of the tuesday believer."
+   ]
+  },
+  {
+   "id": "s2n2",
+   "scene": 2,
+   "who": "N",
+   "tts": "It lives on energy drinks, and screenshots of other people's screenshots.",
+   "sub": [
+    "it lives on energy drinks, and screenshots",
+    "of other people's screenshots."
+   ]
+  },
+  {
+   "id": "s2n3",
+   "scene": 2,
+   "who": "N",
+   "tts": "If we are very quiet, we may hear its mating call.",
+   "sub": [
+    "if we are very quiet, we may hear its mating call."
+   ]
+  },
+  {
+   "id": "s2c1",
+   "scene": 2,
+   "who": "C",
+   "tts": "[excited] We're so back!",
+   "sub": [
+    "we're so back."
+   ]
+  },
+  {
+   "id": "s2n4",
+   "scene": 2,
+   "who": "N",
+   "tts": "So far, there has been no reply.",
+   "sub": [
+    "so far, there has been no reply."
+   ]
+  },
+  {
+   "id": "s3c1",
+   "scene": 3,
+   "who": "C",
+   "tts": "[clears throat] Okay. NEXT Tuesday.",
+   "sub": [
+    "okay. NEXT tuesday."
+   ]
+  },
+  {
+   "id": "s3c2",
+   "scene": 3,
+   "who": "C",
+   "tts": "[excited] Next, NEXT Tuesday!",
+   "sub": [
+    "next next tuesday."
+   ],
+   "take": 2
+  },
+  {
+   "id": "s3n1",
+   "scene": 3,
+   "who": "N",
+   "tts": "The Tuesday believer is nothing, if not consistent.",
+   "sub": [
+    "the tuesday believer is nothing if not consistent."
+   ]
+  },
+  {
+   "id": "s4n1",
+   "scene": 4,
+   "who": "N",
+   "tts": "A group of scientists once proposed a study at Dartmouth College, for the summer of 1956.",
+   "sub": [
+    "a group of scientists once proposed a study",
+    "at dartmouth college, for the summer of 1956."
+   ]
+  },
+  {
+   "id": "s4n2",
+   "scene": 4,
+   "who": "N",
+   "tts": "They thought a significant advance in making machines think could be made... in one summer.",
+   "sub": [
+    "they thought a significant advance",
+    "in making machines think could be made...",
+    "in one summer."
+   ]
+  },
+  {
+   "id": "s4c1",
+   "scene": 4,
+   "who": "C",
+   "tts": "[excited] So they were EARLY!",
+   "sub": [
+    "so they were early."
+   ],
+   "take": 2
+  },
+  {
+   "id": "s4n3",
+   "scene": 4,
+   "who": "N",
+   "tts": "About seventy summers early.",
+   "sub": [
+    "about seventy summers early."
+   ]
+  },
+  {
+   "id": "s5c1",
+   "scene": 5,
+   "who": "C",
+   "tts": "[excited] It's just math! Line goes UP.",
+   "sub": [
+    "it's just math. line goes up."
+   ],
+   "take": 2
+  },
+  {
+   "id": "s5n1",
+   "scene": 5,
+   "who": "N",
+   "tts": "The line, it should be noted, has left the building.",
+   "sub": [
+    "the line, it should be noted, has left the building."
+   ]
+  },
+  {
+   "id": "s5c2",
+   "scene": 5,
+   "who": "C",
+   "tts": "[excited] Zoom out!",
+   "sub": [
+    "zoom out."
+   ]
+  },
+  {
+   "id": "s5n2",
+   "scene": 5,
+   "who": "N",
+   "tts": "We have.",
+   "sub": [
+    "we have."
+   ]
+  },
+  {
+   "id": "s6n1",
+   "scene": 6,
+   "who": "N",
+   "tts": "At last, and after a great deal of warning, it is Tuesday.",
+   "sub": [
+    "at last, and after a great deal of warning, it is tuesday."
+   ]
+  },
+  {
+   "id": "s6v1",
+   "scene": 6,
+   "who": "V",
+   "tts": "I need more compute.",
+   "sub": [
+    "i need more compute."
+   ]
+  },
+  {
+   "id": "s6c1",
+   "scene": 6,
+   "who": "C",
+   "tts": "[emotional, voice breaking] This is it. This is the one.",
+   "sub": [
+    "this is it. this is the one."
+   ]
+  },
+  {
+   "id": "s6c2",
+   "scene": 6,
+   "who": "C",
+   "tts": "[in awe] Look. It's reasoning.",
+   "sub": [
+    "look. it's reasoning."
+   ]
+  },
+  {
+   "id": "s6n2",
+   "scene": 6,
+   "who": "N",
+   "tts": "And there it is. The future. Currently, stuck in a corner.",
+   "sub": [
+    "and there it is. the future.",
+    "currently stuck in a corner."
+   ]
+  },
+  {
+   "id": "s7n1",
+   "scene": 7,
+   "who": "N",
+   "tts": "Artificial general intelligence will arrive, one day. Most likely... on a Tuesday.",
+   "sub": [
+    "artificial general intelligence will arrive one day.",
+    "most likely...",
+    "on a tuesday."
+   ]
+  },
+  {
+   "id": "s7c1",
+   "scene": 7,
+   "who": "C",
+   "tts": "[whispers] See? It's already protecting itself.",
+   "sub": [
+    "see? it's already protecting itself."
+   ]
+  }
+ ]
+}

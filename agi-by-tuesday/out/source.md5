@@ -1,0 +1,17 @@
+e2635fe4db6767fd47dbcf0a802c5371  src/scenes/perf.js
+348f3f78c301ffffc2ca9c7d9174168d  src/scenes/s1.js
+2581f429bb5dca67b9f2fc8f6717224a  src/scenes/s2.js
+73ca747a50c2f03888d6a7ae075a517b  src/scenes/s3.js
+dc2be64838f7366217c9d077084c4540  src/scenes/s4.js
+b1373a814d91faa10adb631d5ffe028a  src/scenes/s5.js
+1505fe8919ee3f97b4072d13e3217a7e  src/scenes/s6.js
+2d26a918137daba8cdb579c9272d705a  src/scenes/s7.js
+e87493098f671f4c9ae9f1189ef7ad42  src/kit/classroom.js
+d3a51d0c61dbd7feb43907e7be2eab2f  src/kit/classroom_chalk.js
+7f4add3a27c428f28e5de39fea37c8dd  src/kit/hall.js
+0fb9234966ee8fa74227916aa85a9ca0  src/kit/hall_glsl.js
+76ab26d7a989c9833e2418d8037d97b4  src/kit/room.js
+649644b4bbad3183dea428700e1bc5ad  src/kit/vacuum.js
+63595420eacefdacc13e0fee88ba56f9  src/core/materials.js
+8f42a06a603bb4882a27001a39f3022b  src/core/post.js
+f411fd4dca8fda79e0737b79bad0c5e5  src/core/util.js
