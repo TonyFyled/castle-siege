@@ -9,7 +9,7 @@ The whole game is one HTML file. The stone, trees, soldiers, water, fire and sou
 
 ## Play
 
-Open `castle-siege.html` in a desktop browser with an internet connection. You need a mouse and a keyboard.
+Play it at https://castle-siege-ochre.vercel.app, or open `castle-siege.html` in a desktop browser with an internet connection. You need a mouse and a keyboard.
 
 | Key | Action |
 | --- | --- |
