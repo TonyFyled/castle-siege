@@ -16,7 +16,7 @@ const BUILD_KEYS = { Digit1: 'archer', Digit2: 'cannon', Digit3: 'mage', Digit4:
 
 export function createUI(game) {
   const { bus } = game; let root, hud, panel, markers, map, menus, coach, toasts, banner, bT, bS, fps, hint, bannerT = 0, userPause = false, tipT = 0, fpsT = 0, unlocked = false; const recent = new Map();
-  const prefs = { ...DEFAULTS, ...load() }; if (!prefs.quality) prefs.quality = game.quality.level;
+  const prefs = { ...DEFAULTS, ...load() }; prefs.quality = game.autoQuality ? 'auto' : game.quality.level;
   const ui = {
     prefs, testVisible: false, get panel() { return panel; }, get menus() { return menus; }, get hud() { return hud; }, get coach() { return coach; }, get root() { return root; },
     savePrefs() { try { localStorage.setItem(STORE, JSON.stringify(prefs)); } catch { /* private mode */ } },

@@ -26,7 +26,7 @@ Play it at https://castle-siege-ochre.vercel.app, or open `castle-siege.html` in
 
 Infantry bring ladders. Dark mages throw fireballs, shield their allies and raise skeletons. Rams go for the gate and catapults go for the walls. An ogre leads every fifth night. When a wall falls, the enemy comes through the gap until a crew closes it.
 
-If the game stutters, lower the quality in Settings.
+Quality starts on Auto, which lowers the detail when frames run slow. Pick a level in Settings and it stays there.
 
 ## Build
 

@@ -19,16 +19,17 @@ export class Game {
     this.bus = new EventBus(); this.EV = EV; this.shared = SHARED;
     this.params = new URLSearchParams(location.search);
     this.manual = this.params.has('manual');                  // tests: no RAF loop
-    const asked = this.params.get('quality') || localStorageGet('cs_quality'), q = asked || 'high'; this.quality = Object.assign({}, QUALITY[q] || QUALITY.high);
+    // a level the player picked is never changed by the game; without one, quality is on Auto
+    let asked = this.params.get('quality') || localStorageGet('cs_quality_choice'); if (!QUALITY[asked]) asked = null; const q = asked || 'high'; this.autoQuality = !asked; this.quality = Object.assign({}, QUALITY[q] || QUALITY.high);
     this.canvas = canvas;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
     const r = this.renderer; r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0;
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.info.autoReset = false;
-    // first visit: integrated graphics start lower. The settings page and the adaptive step below can change it any time
-    if (!asked) { let n = ''; try { const gl = r.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); n = String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); } catch { /* hidden by the browser */ } const lv = /swiftshader|llvmpipe|basic render|software/i.test(n) ? 'low' : /intel(?!.*arc)|mali|adreno|powervr/i.test(n) ? 'medium' : 'high'; Object.assign(this.quality, QUALITY[lv]); }
+    // Auto: integrated graphics start lower
+    { let n = ''; try { const gl = r.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); n = String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); } catch { /* hidden by the browser */ } const lv = /swiftshader|llvmpipe|basic render|software/i.test(n) ? 'low' : /intel(?!.*arc)|mali|adreno|powervr/i.test(n) ? 'medium' : 'high'; this.autoLevel = lv; if (!asked) Object.assign(this.quality, QUALITY[lv]); }
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(46, 1, 0.4, 4200); this.camera.position.set(78, 62, 108); this.camera.lookAt(0, 10, 18);
-    this.width = 1; this.height = 1; this.resScale = 1;       // resScale = adaptive resolution 0.55..1
+    this.width = 1; this.height = 1; this.resScale = 1;       // resScale = adaptive resolution 0.6..1, always 1 unless quality is on Auto
     this.time = 0; this.realTime = 0; this.acc = 0; this.paused = false; this.speed = 1; this.timeScale = 1;   // speed: player choice 1/2/3; timeScale: cinematic slow-mo
     this.managers = []; this.frameMs = 16; this.cpuMs = 0; this.frames = 0; this._ft = []; this.stats = {};
     this.lang = 'en';
@@ -45,7 +46,9 @@ export class Game {
     this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h, false);
     for (const m of this.managers) if (m.onResize) m.onResize(w, h, pr);
   }
-  setQuality(level) { Object.assign(this.quality, QUALITY[level]); localStorageSet('cs_quality', level); this.resScale = 1; for (const m of this.managers) if (m.onQuality) m.onQuality(this.quality); this.resize(); }
+  // the player's choice: a level stays exactly as picked, across reloads too; 'auto' hands control to _adapt
+  chooseQuality(choice) { this.autoQuality = choice === 'auto'; localStorageSet('cs_quality_choice', choice); this._cap = 1; this._capT = 0; this._slow = 0; this._adT = 0; this.setQuality(this.autoQuality ? this.autoLevel : choice); }
+  setQuality(level) { Object.assign(this.quality, QUALITY[level]); this.resScale = 1; for (const m of this.managers) if (m.onQuality) m.onQuality(this.quality); this.resize(); }
   setPaused(p) { if (p === this.paused) return; this.paused = p; this.bus.emit(EV.PAUSE, { paused: p }); }
   start() { this.resize(); addEventListener('resize', () => this.resize()); if (!this.manual) { this._last = performance.now(); requestAnimationFrame(this._raf); } }
   _raf(now) {
@@ -64,7 +67,7 @@ export class Game {
   renderFrame() { this.renderer.info.reset(); if (this.post) this.post.render(); else this.renderer.render(this.scene, this.camera); this.frames++; }
   fastForward(seconds) { const n = Math.round(seconds * 60); for (let i = 0; i < n; i++) this.simulate(STEP, 4); }
   _adapt(dt) {
-    this.frameMs += (dt * 1000 - this.frameMs) * 0.05; if (this.frames < 120 || document.hidden) return; this._adT = (this._adT || 0) + dt; if (this._adT < 2) return; this._adT = 0;
+    this.frameMs += (dt * 1000 - this.frameMs) * 0.05; if (!this.autoQuality || this.frames < 120 || document.hidden) return; this._adT = (this._adT || 0) + dt; if (this._adT < 2) return; this._adT = 0;
     // resolution first; a scale that proved too slow is not tried again for 40 s; quality drops one level only when resolution cannot save it
     let s = this.resScale; this._cap = this._cap ?? 1; if (this._capT > 0 && (this._capT -= 2) <= 0) this._cap = 1;
     if (this.frameMs > 21) { this._cap = Math.max(0.6, s - 0.05); this._capT = 40; s -= this.frameMs > 32 ? 0.2 : 0.1; } else if (this.frameMs < 17.2) s += 0.05;
