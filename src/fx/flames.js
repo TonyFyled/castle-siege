@@ -20,7 +20,7 @@ export class Flames {
       void main(){ float dz=sceneZ()-vZ.x; float soft=clamp(dz/(vP.w*.35+.03)+.25,0.,1.); if(soft<=0.) discard; vec3 o; float al=0.;
         if(vP.x>8.5){ vec2 q=vec2(vQ.x,vQ.y*2.-1.); float r2=dot(q,q); if(r2>=1.) discard; float g=1.-r2; o=vT*(g*g*g*.16+pow(g,14.)*.35)*vP.z*vZ.z; }
         else { float t=uTime*(1.05+vP.y*.35),x=vQ.x,y=vQ.y; vec2 s=vec2(vP.y*13.7,vP.y*5.1);
-          float n0=texture2D(uNoiseTex,vec2(x*.10,y*.16-t*.30)+s).r-.5; x+=n0*(.25+y*1.5); float w=(1.-pow(y,1.25))*smoothstep(-.22,.16,y)*.8+.02;
+          float n0=texture2D(uNoiseTex,vec2(x*.10,y*.16-t*.30)+s).r-.5; x+=n0*(.25+y*1.5); float w=(1.-pow(clamp(y,0.,1.),1.25))*smoothstep(-.22,.16,y)*.8+.02;
           float n=texture2D(uNoiseTex,vec2(x*.17,y*.24-t*.52)+s*1.7).b*.55+texture2D(uNoiseTex,vec2(x*.32+n0*.2,y*.42-t*.86)+s*2.3).r*.45;
           float e=(w-abs(x))/max(w,.05); float d=e+(n-.62)*(.55+y*2.1)+(1.-y)*.12; float body=smoothstep(.0,.42,d)*smoothstep(0.,.05,y)*smoothstep(1.,.8,y)*smoothstep(1.,.75,abs(vQ.x)); if(body<.004) discard;
           float T=clamp(d*.72+(1.-y)*.30-.08,0.,1.12); o=fireRamp(T*.98)*body*vT*vP.z; o+=vec3(.05,.11,.42)*smoothstep(.16,.0,y)*body*.35; o*=mix(1.,1.35,vZ.w); al=body*.42*vP.z; }

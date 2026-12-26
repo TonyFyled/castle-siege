@@ -42,7 +42,8 @@ export function createPost(game, layers) {
   // ---- bloom (dual filter, soft knee) ---------------------------------------
   const bloomDown = mat({ tSrc: { value: null }, uPx: { value: new THREE.Vector2() }, uFirst: { value: 0 } }, /* glsl */`
     uniform sampler2D tSrc; uniform vec2 uPx; uniform float uFirst;
-    vec3 S(vec2 o){ vec3 c=textureLod(tSrc,vUv+o*uPx,0.).rgb; if(uFirst>.5){ float l=max(c.r,max(c.g,c.b)); float k=clamp(l-.75,0.,.7); k=k*k/1.4; c*=max(k,l-1.1)/max(l,1e-4); c/=1.+max(c.r,max(c.g,c.b))*.10; } return c; }
+    // the first step drops broken pixels: one NaN here would grow into a black patch over half the screen
+    vec3 S(vec2 o){ vec3 c=textureLod(tSrc,vUv+o*uPx,0.).rgb; if(uFirst>.5){ float l=max(c.r,max(c.g,c.b)); float k=clamp(l-.75,0.,.7); k=k*k/1.4; c*=max(k,l-1.1)/max(l,1e-4); c/=1.+max(c.r,max(c.g,c.b))*.10; if(isnan(c.r+c.g+c.b)||isinf(c.r+c.g+c.b)) c=vec3(0.); } return c; }
     void main(){ vec3 c=S(vec2(0.))*4.; c+=S(vec2(1.))+S(vec2(-1.))+S(vec2(1.,-1.))+S(vec2(-1.,1.)); gl_FragColor=vec4(c/8.,1.); }`);
   const bloomUp = mat({ tSrc: { value: null }, uPx: { value: new THREE.Vector2() }, uK: { value: 1 } }, `uniform sampler2D tSrc; uniform vec2 uPx; uniform float uK; vec3 S(float x,float y){ return textureLod(tSrc,vUv+vec2(x,y)*uPx,0.).rgb; } void main(){ vec3 c=S(-2.,0.)+S(2.,0.)+S(0.,-2.)+S(0.,2.)+2.*(S(1.,1.)+S(-1.,1.)+S(1.,-1.)+S(-1.,-1.)); gl_FragColor=vec4(c/12.*uK,1.); }`, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
   // ---- final ----------------------------------------------------------------

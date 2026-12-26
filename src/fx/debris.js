@@ -12,7 +12,7 @@ const LAYER = {
     else if(vKind<1.5){ vec4 g=texture2D(uNoiseTex,vec2(q.y*.05,(q.x+q.z)*.55)); vec4 k=texture2D(uNoiseTex,vec2(q.y*.35,(q.x-q.z)*1.6)); float h=g.b*.55+k.r*.45; float end=smoothstep(.55,.95,abs(s.ON.y)); s.albedo*=mix(.45,1.4,h); s.albedo=mix(s.albedo,s.albedo*vec3(1.9,1.65,1.25),end*.7+.25*step(.62,h)); s.normal=perturbNormal(s.normal,s.P,h*.02*(1.-smoothstep(20.,60.,s.dist))); s.roughness=.86; }
     else if(vKind<2.5){ vec4 n=triTex(uNoiseTex,q*.6,w); s.albedo=mix(vec3(.17,.17,.18),vec3(.17,.075,.035),smoothstep(.45,.75,n.r)); s.metalness=mix(.9,.2,smoothstep(.45,.75,n.r)); s.roughness=mix(.42,.85,n.b); }
     else if(vKind<3.5){ vec4 n=triTex(uNoiseTex,q*.5,w); s.albedo*=mix(.6,1.1,n.r); s.roughness=.7; }
-    else { vec4 n=triTex(uNoiseTex,q*.45,w); float f=pow(1.-abs(dot(s.normal,s.V)),2.5); s.albedo=mix(vec3(.22,.42,.58),vec3(.75,.88,.95),clamp(n.g*.8+f*.6,0.,1.)); s.roughness=mix(.08,.4,n.r); s.emissive=vec3(.03,.09,.15)*(f+n.g*.5)*(1.+uNight*1.2); s.normal=perturbNormal(s.normal,s.P,n.r*.02); }`,
+    else { vec4 n=triTex(uNoiseTex,q*.45,w); float f=pow(max(1.-abs(dot(s.normal,s.V)),0.),2.5); s.albedo=mix(vec3(.22,.42,.58),vec3(.75,.88,.95),clamp(n.g*.8+f*.6,0.,1.)); s.roughness=mix(.08,.4,n.r); s.emissive=vec3(.03,.09,.15)*(f+n.g*.5)*(1.+uNight*1.2); s.normal=perturbNormal(s.normal,s.P,n.r*.02); }`,
 };
 const KIND = { stone: 0, wood: 1, iron: 2, bone: 3, ice: 4 };
 const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _dq = new THREE.Quaternion(), _s = new THREE.Vector3(), _ax = new THREE.Vector3(), _col = new THREE.Color();

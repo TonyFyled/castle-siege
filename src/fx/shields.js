@@ -14,7 +14,7 @@ export class Shields {
       fragmentShader: /* glsl */`precision highp float; ${HEAD}${GLSL_FX} varying vec3 vO,vP; varying vec4 vCol,vHit; varying vec3 vT; varying float vZ;
       float hexE(vec2 p){ p=abs(p); return max(dot(p,vec2(.5,.8660254)),p.x); }
       vec2 hex(vec2 p){ vec2 s=vec2(1.,1.7320508); vec4 c=floor(vec4(p,p-vec2(.5,1.))/s.xyxy)+.5; vec4 h=vec4(p-c.xy*s,p-(c.zw+.5)*s); vec4 r=dot(h.xy,h.xy)<dot(h.zw,h.zw)?vec4(h.xy,c.xy):vec4(h.zw,c.zw+.5); return vec2(.5-hexE(r.xy),hash21(r.zw)); }
-      void main(){ float sz=sceneZ(); float dz=sz-vZ; if(dz<0.) discard; vec3 N=normalize(vO),V=normalize(cameraPosition-vP); float f=1.-abs(dot(N,V)); float fr=pow(f,3.2);
+      void main(){ float sz=sceneZ(); float dz=sz-vZ; if(dz<0.) discard; vec3 N=normalize(vO),V=normalize(cameraPosition-vP); float f=max(1.-abs(dot(N,V)),0.); float fr=pow(f,3.2);
         vec3 w=pow(abs(N),vec3(5.)); w/=w.x+w.y+w.z; float S=5.5; vec2 hx=w.y>.5?hex(N.xz*S):w.x>.5?hex(N.zy*S):hex(N.xy*S); float e=1.-smoothstep(.015,.07,hx.x);
         vec4 n=texture2D(uNoiseTex,vec2(atan(N.z,N.x)*.318,N.y*.45-uTime*.045)); float sweep=pow(.5+.5*sin(N.y*5.-uTime*1.7+n.r*4.),8.); float rim=fr*(1.-smoothstep(.86,1.,f)*.75); float I=rim*.62*(.6+.8*n.r)+e*(.04+.30*sweep*n.r+rim*.35)+n.g*n.g*rim*.5;
         float da=acos(clamp(dot(N,vHit.xyz),-1.,1.)),h=vHit.w; if(h<1.4){ float rp=exp(-pow((da-h*2.1)*7.,2.))*exp(-h*2.6); I+=rp*(1.2+e*2.4)+exp(-da*da*18.)*exp(-h*6.)*2.; }

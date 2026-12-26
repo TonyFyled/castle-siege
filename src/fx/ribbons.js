@@ -16,7 +16,7 @@ export class Ribbons {
         float z=-(viewMatrix*vec4(p,1.)).z; float w=mix(iA.w,iB.w,e),mn=z*uPix*.8,th=1.; if(w<mn){ th=w/mn; w=mn; } p+=S*w*position.y;
         vec4 vp=viewMatrix*vec4(p,1.); gl_Position=projectionMatrix*vp; vZ=-vp.z; vS=vec2(position.y,mix(iD.z,iD.w,e)); vCol=vec4(iC.rgb,mix(iC.a,iD.x,e)*th*(1.-atmosphereAmount(p))); vI=vec4(iD.y,iD.z,0.,0.); }`,
       fragmentShader: /* glsl */`precision highp float; ${HEAD}${GLSL_FX} varying vec2 vS; varying vec4 vCol; varying vec4 vI; varying float vZ;
-      void main(){ if(sceneZ()<vZ-.06) discard; float s=abs(vS.x),k=vI.x; vec3 c=vCol.rgb; float I=0.,al=0.;
+      void main(){ if(sceneZ()<vZ-.06) discard; float s=min(abs(vS.x),1.),k=vI.x; vec3 c=vCol.rgb; float I=0.,al=0.;
         if(k<.5){ I=1.-s; I*=I*(1.5-.5*I); al=I*.55; c*=.35*uSunColor+uAmbSky*.6+.08; }
         else if(k<1.5){ float core=1.-smoothstep(.015,.10,s); float g=pow(1.-s,3.8); I=1.; c=c*g*.55+mix(c,vec3(dot(c,vec3(.34))),.75)*core*2.2; }
         else if(k<2.5){ float n=texture2D(uNoiseTex,vec2(vS.y*.7-uTime*1.6,vS.x*.12+uTime*.13)).r; float g=pow(1.-s,2.)*(.35+1.1*n); I=1.; c=c*g+c*(1.-smoothstep(.0,.22+.1*n,s))*1.4; }
