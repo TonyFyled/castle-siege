@@ -1,8 +1,7 @@
-import { LIMITS } from '@core/config.js';
+import { LIMITS, waveBonus, heldBonus } from '@core/config.js';
 import { EV } from '@core/events.js';
 import { clamp } from '@core/utils.js';
 import { composeWave, digestWave } from './wavebook.js';
-import { waveBonus, heldBonus } from './economy.js';
 // ============================================================================
 // WAVE MANAGER — schedules the groups of the current night, tracks the living, ends the night exactly once.
 // ============================================================================
@@ -74,7 +73,7 @@ export function createWaves(game) {
   function finish() {
     waves.active = false; waves.killed = waves.total; waves.held = !breached; const S = game.economy; S.stats.nights = waves.wave;
     const bonus = waveBonus(waves.wave), held = waves.held ? heldBonus(waves.wave) : 0;
-    S.addGold(bonus + held, 'wave'); bus.emit(EV.WAVE_END, { wave: waves.wave, bonus: bonus + held, held }); game.audio?.play('victory', null, { volume: 0.7 }); game.state.set('dawn');
+    const paid = S.addGold(bonus + held, 'wave'); bus.emit(EV.WAVE_END, { wave: waves.wave, bonus: paid, held }); bus.emit(EV.WAVE_DONE, { wave: waves.wave, bonus: paid, held: waves.held, boss: !!(cur && cur.boss), faction: (cur && cur.faction) || null }); game.audio?.play('victory', null, { volume: 0.7 }); game.state.set('dawn');
   }
   return waves;
 }

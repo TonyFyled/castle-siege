@@ -20,8 +20,8 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _p0 = new THREE.Vector
 export function createProjectileSystem(game) {
   const pool = [], live = [], stuck = []; let stuckHead = 0;
   const meshes = createProjectileMeshes(LIMITS.projectiles, STUCK); for (const k in meshes) game.scene.add(meshes[k]);
-  const query = [];
-  for (let i = 0; i < LIMITS.projectiles; i++) pool.push({ pos: new THREE.Vector3(), vel: new THREE.Vector3(), aim: new THREE.Vector3(), from: new THREE.Vector3(), axis: new THREE.Vector3(1, 0, 0), g: 9.8, t: 0, T: 1, spin: 0, seed: 0, trail: null, target: null, source: null, spec: null, type: '', damage: 0, dtype: 'pierce', radius: 0, team: '', onImpact: null, alive: false, falloff: 0.6, scale: 1, skip: null });
+  const query = [], counts = {}, wards = [];
+  for (let i = 0; i < LIMITS.projectiles; i++) pool.push({ pos: new THREE.Vector3(), vel: new THREE.Vector3(), aim: new THREE.Vector3(), from: new THREE.Vector3(), axis: new THREE.Vector3(1, 0, 0), g: 9.8, t: 0, T: 1, spin: 0, seed: 0, trail: null, target: null, source: null, spec: null, type: '', damage: 0, dtype: 'pierce', radius: 0, team: '', onImpact: null, alive: false, falloff: 0.6, scale: 1, skip: null, cls: undefined, pierce: 0, keep: 1, struck: [] });
   for (let i = 0; i < STUCK; i++) stuck.push({ pos: new THREE.Vector3(), quat: new THREE.Quaternion(), t: 0 });
   const scratch = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), aim: new THREE.Vector3(), target: null, T: 0, g: 0 };
   const fx = () => game.fx, audio = () => game.audio;
@@ -45,14 +45,16 @@ export function createProjectileSystem(game) {
     }
     p.T = T; p.g = (8 * h) / (T * T); p.vel.subVectors(p.aim, p.pos).divideScalar(T); p.vel.y += 0.5 * p.g * T;
   }
-  function release(i) { const p = live[i]; live[i] = live[live.length - 1]; live.pop(); p.alive = false; p.target = p.source = p.onImpact = p.skip = null; if (p.trail) { p.trail.stop?.(); p.trail = null; } pool.push(p); }
+  function release(i) { const p = live[i]; live[i] = live[live.length - 1]; live.pop(); p.alive = false; p.target = p.source = p.onImpact = p.skip = null; p.struck.length = 0; p.pierce = 0; p.cls = undefined; if (p.trail) { p.trail.stop?.(); p.trail = null; } pool.push(p); }
   function stick(pos, dir, depth) { const s = stuck[stuckHead]; stuckHead = (stuckHead + 1) % STUCK; s.pos.copy(pos).addScaledVector(dir, depth); s.quat.setFromUnitVectors(_z, dir); s.t = STUCK_LIFE; }
 
   // Impact: damage first, then the show. ent = entity struck (or null), surf = 'ground' | 'stone' | 'wood' | 'flesh' | 'air'
   function impact(p, pt, ent, surf) {
     const F = fx(), A = audio(), dir = _d.copy(p.vel).normalize(), hurts = p.team === 'defender' ? 'attacker' : 'defender', type = p.dtype;
-    if (ent && ent.alive && p.damage > 0) game.damage.applyDamage(ent, p.damage, p.source, { type, point: pt.clone(), dir });
-    if (p.radius > 0) game.damage.applyArea(pt, p.radius, p.damage, p.source, { team: hurts, type, falloff: p.falloff, exclude: ent });
+    if (ent && ent.alive && p.damage > 0) game.damage.applyDamage(ent, p.damage, p.source, { type, cls: p.cls, point: pt.clone(), dir });
+    if (p.radius > 0) game.damage.applyArea(pt, p.radius, p.damage, p.source, { team: hurts, type, cls: p.cls, falloff: p.falloff, exclude: ent });
+    if (p.spec.stick && surf !== 'flesh') stick(pt, dir, surf === 'ground' ? 0.24 : 0.12);
+    if (p.spec.impact) p.spec.impact(pt, ent, surf, p, dir);
     switch (p.type) {
       case 'arrow':
         if (surf === 'flesh') { F.spawn('hit', pt, { dir }); A.play(ent && ent.armor > 0.3 ? 'armorHit' : 'arrowHit', pt, { volume: 0.5, pitch: rand(0.9, 1.15) }); }
@@ -103,25 +105,38 @@ export function createProjectileSystem(game) {
     offer(segBox(a.x, a.y - base, a.z, b.x, b.y - base, b.z, KEEP.x - KEEP.half, KEEP.x + KEEP.half, 0, KEEP.height, KEEP.z - KEEP.half, KEEP.z + KEEP.half), W.keep.alive ? W.keep : null, 'stone');
     for (const s of game.defense.structures) if (s.alive) offer(segCircle(a, b, s.position.x, s.position.z, s.radius * (s.kind === 'trap' ? 0.9 : 0.72), s.position.y - 1, s.position.y + s.height), s, s.type === 'archer' && a.y > s.position.y + s.height * 0.45 ? 'wood' : s.kind === 'trap' ? 'wood' : 'stone');
     for (const c of game.defense.crews) if (c.members) for (const m of c.members) if (m.alive) offer(segCircle(a, b, m.position.x, m.position.z, 0.6, m.position.y, m.position.y + 2.2), m, 'flesh');
+    const D = game.defenders.query((a.x + b.x) / 2, (a.z + b.z) / 2, Math.hypot(b.x - a.x, b.z - a.z) / 2 + 2.5, query);
+    for (let i = 0; i < D.length; i++) { const e = D[i]; offer(segCircle(a, b, e.position.x, e.position.z, (e.radius || 0.5) + 0.2, e.position.y - 0.1, e.position.y + (e.height || 2.2) + 0.15), e, 'flesh'); } query.length = 0;
   }
   function hitEnemies(p, a, b) {
     const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, half = Math.hypot(b.x - a.x, b.z - a.z) / 2, lowest = Math.min(a.y, b.y); if (lowest > game.world.heightAt(mx, mz) + 11) return;
     const found = game.enemies.queryRadius(mx, mz, half + 3.4, query) || query;
-    for (let i = 0; i < found.length; i++) { const e = found[i]; if (!e.alive) continue; const r = e.radius + p.spec.rad + (p.type === 'arrow' ? 0.12 : 0); offer(segCircle(a, b, e.position.x, e.position.z, r, e.position.y - 0.2, e.position.y + e.height + 0.25), e, e.kind === 'siege' ? 'wood' : 'flesh'); }
+    for (let i = 0; i < found.length; i++) { const e = found[i]; if (!e.alive || (p.struck.length && p.struck.includes(e))) continue; const r = e.radius + p.spec.rad + (p.type === 'arrow' ? 0.12 : 0); offer(segCircle(a, b, e.position.x, e.position.z, r, e.position.y - 0.2, e.position.y + e.height + 0.25), e, e.kind === 'siege' ? 'wood' : 'flesh'); }
     query.length = 0;
   }
 
+  function swallowed(p, a) {
+    for (const w of wards) { if (!w.alive) continue; const r2 = w.radius * w.radius, c = w.position; if (p.pos.distanceToSquared(c) > r2 || a.distanceToSquared(c) <= r2) continue; if (w.absorb(p, p.pos)) return true; } return false;
+  }
   const sys = {
     active: live, meshes, SPEC,
-    // see CONTRACTS §4. Extra options: scale (visual), falloff (splash), trail:false, inaccuracy (metres)
+    // New kinds of shot (call once, before the first frame): {geometry (pointing along +Z), material, capacity, shadow, size, arc, rad, trail, spin, shake, steer, stick, dtype,
+    //   impact(point, entity|null, surface:'ground'|'stone'|'wood'|'flesh', p, dir)} — impact plays the effects; damage is handled here.
+    register(name, o) {
+      const M = new THREE.InstancedMesh(o.geometry, o.material, o.capacity || 32); M.name = 'proj_' + name; M.count = 0; M.visible = false; M.frustumCulled = false; M.castShadow = !!o.shadow; M.receiveShadow = false; M.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (o.renderOrder) M.renderOrder = o.renderOrder; meshes[name] = M; game.scene.add(M);
+      SPEC[name] = { size: 1, arc: 0.12, rad: 0.15, trail: null, spin: 0, shake: 0, max: 1, steer: 1.5, dtype: 'magic', ...o, geometry: undefined, material: undefined }; return M;
+    },
+    // Domes that stop hostile shots: {position:Vector3, radius, alive, absorb(p, point) -> true when the shot is swallowed}
+    addWard(w) { wards.push(w); return w; }, removeWard(w) { const i = wards.indexOf(w); if (i >= 0) wards.splice(i, 1); },
+    // see CONTRACTS §4. Extra options: scale (visual), falloff (splash), trail:false, inaccuracy (metres), cls (damage class), pierce (bodies it passes through), pierceKeep (damage kept after each)
     fire(o) {
       const spec = SPEC[o.type]; if (!spec) { console.warn('unknown projectile', o.type); return null; }
       if (!pool.length) release(0); const p = pool.pop();
-      p.type = o.type; p.spec = spec; p.pos.copy(o.from); p.from.copy(o.from); p.target = o.target || null; p.source = o.source || null; p.team = o.team || 'defender'; p.damage = o.damage || 0; p.dtype = o.damageType || (o.type === 'arrow' ? 'pierce' : o.type === 'fireball' ? 'magic' : 'siege'); p.radius = o.radius || 0; p.falloff = o.falloff ?? 0.6; p.onImpact = o.onImpact || null; p.scale = (o.scale || 1) * spec.size; p.t = 0; p.alive = true; p.seed = Math.random(); p.spin = spec.spin * rand(0.7, 1.3); p.axis.set(rand(-1, 1), rand(-0.3, 0.3), rand(-1, 1)).normalize();
+      p.type = o.type; p.spec = spec; p.pos.copy(o.from); p.from.copy(o.from); p.target = o.target || null; p.source = o.source || null; p.team = o.team || 'defender'; p.damage = o.damage || 0; p.dtype = o.damageType || spec.dtype || (o.type === 'arrow' ? 'pierce' : o.type === 'fireball' ? 'magic' : 'siege'); p.cls = o.cls; p.pierce = o.pierce || 0; p.keep = o.pierceKeep ?? 1; p.radius = o.radius || 0; p.falloff = o.falloff ?? 0.6; p.onImpact = o.onImpact || null; p.scale = (o.scale || 1) * spec.size; p.t = 0; p.alive = true; p.seed = Math.random(); p.spin = spec.spin * rand(0.7, 1.3); p.axis.set(rand(-1, 1), rand(-0.3, 0.3), rand(-1, 1)).normalize();
       if (o.to) { p.aim.copy(o.to); if (o.target && !o.target.velocity) p.target = null; } else if (o.target) aimPoint(o.target, p.aim); else p.aim.copy(o.from).z += 10;
       const keepTarget = p.target; if (o.to) p.target = null;                       // an explicit point wins over the entity centre
       solve(p, Math.max(6, o.speed || 40), clamp(o.arc ?? spec.arc)); p.steer = o.to ? 0 : spec.steer; p.target = keepTarget || (o.target ?? null);
-      const miss = o.inaccuracy || 0; if (miss) { p.vel.x += rand(-miss, miss) / p.T; p.vel.z += rand(-miss, miss) / p.T; p.steer *= 0.25; }
+      const miss = (o.inaccuracy || 0) + (o.steady ? 0 : game.mods.add(p.team === 'attacker' ? 'enemy.spread' : 'shot.spread')); if (miss) { p.vel.x += rand(-miss, miss) / p.T; p.vel.z += rand(-miss, miss) / p.T; p.steer *= 0.25; }
       if (spec.trail && o.trail !== false) p.trail = game.fx.attach(spec.trail, p.pos, { scale: p.scale }) || null;
       live.push(p); return p;
     },
@@ -137,14 +152,18 @@ export function createProjectileSystem(game) {
         p.pos.x += p.vel.x * h; p.pos.y += p.vel.y * h - 0.5 * p.g * h * h; p.pos.z += p.vel.z * h; p.vel.y -= p.g * h;
         R.t = 2; R.ent = null; R.surf = '';
         if (p.team === 'defender') hitEnemies(p, a, p.pos); else if (p.t > 0.12) hitCastle(a, p.pos);
+        if (p.team === 'attacker' && wards.length && swallowed(p, a)) { release(i); continue; }
         const gy = game.world.heightAt(p.pos.x, p.pos.z); if (p.pos.y - p.spec.rad * 0.4 <= gy) { const ga = a.y - game.world.heightAt(a.x, a.z), gb = p.pos.y - gy; offer(clamp(ga / Math.max(1e-4, ga - gb), 0, 1), null, 'ground'); }
-        if (R.t <= 1) { const ent = R.ent, surf = R.surf; _hit.lerpVectors(a, p.pos, R.t); p.pos.copy(_hit); impact(p, _hit.clone(), ent, surf); if (p.alive) release(live.indexOf(p)); }
+        if (R.t <= 1 && p.pierce > 0 && R.ent && R.surf === 'flesh' && p.team === 'defender') {      // straight through and on
+          const ent = R.ent; _hit.lerpVectors(a, p.pos, R.t); _d.copy(p.vel).normalize(); game.damage.applyDamage(ent, p.damage, p.source, { type: p.dtype, cls: p.cls, point: _hit.clone(), dir: _d }); game.fx.spawn('hit', _hit, { dir: _d }); if (p.onImpact) p.onImpact(_hit, ent); p.struck.push(ent); p.pierce--; p.damage *= p.keep; p.steer = 0; p.target = null;
+        }
+        else if (R.t <= 1) { const ent = R.ent, surf = R.surf; _hit.lerpVectors(a, p.pos, R.t); p.pos.copy(_hit); impact(p, _hit.clone(), ent, surf); if (p.alive) release(live.indexOf(p)); }
         else if (p.t > p.T + 6 || p.pos.y < -40) release(i);
       }
       for (const s of stuck) if (s.t > 0) s.t -= h;
     },
     update(dt) {
-      const n = { arrow: 0, cannonball: 0, boulder: 0, rock: 0, fireball: 0 };
+      const n = counts; for (const k in meshes) n[k] = 0;
       for (const p of live) {
         const M = meshes[p.type]; if (n[p.type] >= M.instanceMatrix.count) continue; _d.copy(p.vel).normalize(); _q.setFromUnitVectors(_z, _d);
         if (p.spin) _q.premultiply(_q2.setFromAxisAngle(p.axis, p.t * p.spin));
@@ -153,7 +172,7 @@ export function createProjectileSystem(game) {
       for (const s of stuck) if (s.t > 0) { const k = clamp(s.t / 1.2); meshes.arrow.setMatrixAt(n.arrow++, _m.compose(s.pos, s.quat, _s.set(k, k, 0.35 + 0.65 * k))); }
       for (const k in meshes) { const M = meshes[k]; if (M.count !== n[k] || n[k]) { M.count = n[k]; M.visible = n[k] > 0; M.instanceMatrix.needsUpdate = true; } }
     },
-    reset() { while (live.length) release(live.length - 1); for (const s of stuck) s.t = 0; stuckHead = 0; sys.update(0); },
+    reset() { wards.length = 0; while (live.length) release(live.length - 1); for (const s of stuck) s.t = 0; stuckHead = 0; sys.update(0); },
   };
   return sys;
 }

@@ -12,10 +12,10 @@ const MASS = { infantry: 1, archer: 1, mage: 1, skeleton: 0.8, brute: 2.2, ram: 
 export class Unit {
   constructor(sys, type, def, x, z, o, actor) {
     const L = o.level || 0, w = sys.game.world; this.sys = sys; this.uid = nextId(); this.kind = def.kind; this.type = type; this.team = 'attacker'; this.def = def; this.level = L; this.lane = o.lane || 'center'; this.boss = def.kind === 'boss';
-    this.position = new THREE.Vector3(x, w.heightAt(x, z), z); this.velocity = new THREE.Vector3(); this.mid = new THREE.Vector3(x, this.position.y + def.height * 0.55, z); this.tip = new THREE.Vector3(); this.radius = def.radius; this.height = def.height; this.maxHp = this.hp = Math.round(def.hp * (1 + 0.085 * L) * (o.hp || 1)); this.armor = def.armor; this.dmg = def.dmg * (1 + 0.045 * L); this.speed = def.speed * (BIG[type] ? 1 : rnd(0.94, 1.06)); this.alive = true; this.state = 'approaching'; this.mass = MASS[type] || 1; this.big = !!BIG[type];
+    this.position = new THREE.Vector3(x, w.heightAt(x, z), z); this.velocity = new THREE.Vector3(); this.mid = new THREE.Vector3(x, this.position.y + def.height * 0.55, z); this.tip = new THREE.Vector3(); this.radius = def.radius; this.height = def.height; this.maxHp = this.hp = Math.round(def.hp * (1 + 0.085 * L) * (o.hp || 1) * sys.game.mods.mul('enemy.hp')); this.faction = o.faction || null; this.resist = o.resist || def.resist || null; this.armor = def.armor; this.dmg = def.dmg * (1 + 0.045 * L); this.speed = def.speed * (BIG[type] ? 1 : rnd(0.94, 1.06)); this.alive = true; this.state = 'approaching'; this.mass = MASS[type] || 1; this.big = !!BIG[type];
     this.seed = Math.random(); this.yaw = o.yaw ?? Math.PI; this.look = o.look || null; this.actor = actor; this.squad = null; this.slot = 0;
     // timers & status
-    this.ts = 1; this.snagT = 0; this.snagK = 1; this.frostT = 0; this.frostK = 1; this.burnT = 0; this.burnDps = 0; this.burnSrc = null; this.burnTick = 0; this.burnFx = null; this.frostFx = null; this.stunT = 0; this.shield = 0; this.shieldMax = 0; this.shieldFx = null; this.rage = 0; this.riseT = 0; this.spawnT = 0.9; this.cool = rnd(0, 0.6); this.think = rnd(0, 0.35); this.kx = 0; this.kz = 0; this.vy = 0; this.air = false; this.fallY = 0;
+    this.ts = 1; this.snagT = 0; this.snagK = 1; this.frostT = 0; this.frostK = 1; this.burnT = 0; this.burnDps = 0; this.burnSrc = null; this.burnTick = 0; this.grudge = null; this.burnFx = null; this.frostFx = null; this.stunT = 0; this.shield = 0; this.shieldMax = 0; this.shieldFx = null; this.rage = 0; this.riseT = 0; this.spawnT = 0.9; this.cool = rnd(0, 0.6); this.think = rnd(0, 0.35); this.kx = 0; this.kz = 0; this.vy = 0; this.air = false; this.fallY = 0;
     // action
     this.clip = null; this.ct = 0; this.clipDur = 1; this.hitAt = 0.5; this.fired = true; this.effect = null;
     // navigation
@@ -51,6 +51,7 @@ export class Unit {
     return a;
   }
   onDamage(a, src, info) {
+    if (src && src.mob !== undefined && src.alive && !this.big) { this.grudge = src; if (this.squad && this.squad.phase === 'march' && Math.abs(src.position.y - this.position.y) < 4 && Math.hypot(src.position.x - this.position.x, src.position.z - this.position.z) < 12) this.sys.brains.assault(this.squad); }
     const A = this.actor; if (A) A.hit = Math.min(1, Math.max(A.hit, 0.35 + a / this.maxHp)); const t = info && info.type; if (info === FIRE) return;
     if (t === 'pierce' || t === 'blunt') this.sys.sound(this.type === 'skeleton' ? 'skeleton' : 'armorHit', this.position, 0.07, this.big ? 0.8 : 0.5);
     if (this.boss) { this.sys.siege.ogreHurt(this); return; } if (this.big) return;

@@ -37,12 +37,12 @@ export function createHud(game, root, ui) {
   const menuB = button('ctl', 'Open menu', icon('menu'), () => ui.openMenu()); tip(menuB, () => `<h4>Menu ${key('Esc')}</h4><p>Settings, control guide, restart.</p>`);
   const controls = h('section', { class: 'plate controls', 'aria-label': 'Siege controls' }, muster, lanesB, speedB, pauseB, menuB);
   // ---------------------------------------------------------------- shelf: structures, castle, spells
-  const builds = {}, spells = {};
+  const builds = {}, spells = {}, costEl = {};
   const tile = (type) => {
-    const d = STRUCTURES[type], b = button('tile', `${d.name}, ${d.cost} gold`, `${icon(type)}<em class="hk">${d.hotkey}</em><span class="cost">${d.cost}</span>`, () => game.build.begin(type)); builds[type] = b;
-    return tip(b, () => { const a = game.build.allowed(type), lack = game.economy.lacking(d.cost), T = d.tracks || {}; const rows = Object.entries(T).map(([tk, t]) => `<tr><th>${t.label}</th>${t.values.map((v, i) => `<td${i ? '' : ' class="now"'}>${String(fmt(type, tk, v)).replace(/ m$|\/s$/, '')}</td>`).join('')}</tr>`).join('');
+    const d = STRUCTURES[type], b = button('tile', `${d.name}, ${d.cost} gold`, `${icon(type)}<em class="hk">${d.hotkey}</em><span class="cost"></span>`, () => game.build.begin(type)); builds[type] = b; costEl[type] = b.querySelector('.cost');
+    return tip(b, () => { const a = game.build.allowed(type), cost = game.economy.structCost(type), lack = game.economy.lacking(cost), T = d.tracks || {}; const rows = Object.entries(T).map(([tk, t]) => `<tr><th>${t.label}</th>${t.values.map((v, i) => `<td${i ? '' : ' class="now"'}>${String(fmt(type, tk, v)).replace(/ m$|\/s$/, '')}</td>`).join('')}</tr>`).join('');
       const sp = type === 'spikes' ? `<p class="fine">${d.contactDamage} wounds a step, ${d.uses} blows before it splinters.</p>` : ''; const own = type === 'repair' ? `<p class="fine">${game.defense.crews.length} of ${d.max} crews hired.</p>` : '';
-      return `<h4>${d.name} ${key(d.hotkey)}<span class="price">${coin}${d.cost}</span></h4><p>${d.desc}</p>${rows ? `<table><tr><th></th><td class="now">Built</td><td>I</td><td>II</td><td>III</td></tr>${rows}</table>` : ''}${sp}${own}${!a.ok ? `<p class="no">${a.reason}.</p>`.replace('..', '.') : lack ? `<p class="no">${lack} gold short.</p>` : ''}`; });
+      return `<h4>${d.name} ${key(d.hotkey)}<span class="price">${coin}${cost}</span></h4><p>${d.desc}</p>${rows ? `<table><tr><th></th><td class="now">Built</td><td>I</td><td>II</td><td>III</td></tr>${rows}</table>` : ''}${sp}${own}${!a.ok ? `<p class="no">${a.reason}.</p>`.replace('..', '.') : lack ? `<p class="no">${lack} gold short.</p>` : ''}`; });
   };
   const castleB = button('tile castle', 'Castle ledger', `${icon('castle')}<em class="hk">C</em><span class="cost word">Castle</span>`, () => ui.panel.toggleCastle()); tip(castleB, () => `<h4>Castle ledger ${key('C')}</h4><p>Boiling oil, thicker walls, an iron-bound gate, repairs for coin, and your masons.</p>`);
   const spellTile = (name, ic, k, cast, info, auto) => {
@@ -63,11 +63,17 @@ export function createHud(game, root, ui) {
   const sealB = button('sealb', 'Sound the horn and begin the night', `${seal('horn')}<span><b>Sound the horn</b><small>Begin the night ${key('N')}</small></span>`, () => ui.startNight()); const muster2 = h('div', { class: 'call' }, scout, sealB);
   // ---------------------------------------------------------------- bosses
   const bosses = h('div', { class: 'bosses' }), bossRows = new Map();
-  root.append(h('div', { class: 'rail', 'aria-hidden': 'true' }), realm, clock, controls, bosses, shelf, muster2);
+  // ---------------------------------------------------------------- slots other systems fill (ui.slot(name)). Empty ones take no space
+  const slot = (name, label) => h('div', { class: `slot s-${name}`, ...(label ? { role: 'region', 'aria-label': label } : {}) });
+  const slots = { dock: h('nav', { class: 'plate dock', 'aria-label': 'Realm' }), events: slot('events', 'Events under way'), side: slot('side', 'Decisions'), squads: slot('squads', 'Squads'), hero: slot('hero', 'Hero'), heroBar: slot('herobar', 'Hero abilities'), army: slot('army', 'Army'), over: slot('over') };
+  root.append(h('div', { class: 'rail', 'aria-hidden': 'true' }), realm, clock, h('div', { class: 'tr' }, slots.dock, controls), h('div', { class: 'under' }, slots.events, bosses), shelf, slots.squads, slots.hero, slots.heroBar, slots.army, muster2, slots.over);
+  const docks = [];
+  // addDock({id, icon, label, key (letter shown), tip() -> html, run(), order, active() -> bool, badge() -> text|number|'' , show() -> bool})
+  function addDock(o) { const b = button('ctl dockb d-' + o.id, o.label, `${icon(o.icon)}<em class="badge"></em>`, () => o.run()); b._o = o; o.el = b; o.badgeEl = b.querySelector('.badge'); docks.push(o); docks.sort((p, q) => (p.order || 0) - (q.order || 0)); slots.dock.replaceChildren(...docks.map((d) => d.el)); tip(b, () => `<h4>${o.label}${o.key ? ' ' + key(o.key) : ''}</h4>${o.tip ? o.tip() : ''}`); return b; }
 
   function drawScout() {
     const p = game.waves.preview(); const lane = (l) => `<li><span class="ln">${l.name}</span><span class="ty">${l.types.map((t) => `<span title="${t.name}">${foeIcon(t.type)}${t.count}</span>`).join('')}</span></li>`;
-    html(scoutBody, `<h3><span class="cap">N</span>ight ${p.wave}</h3><p class="sub">${p.boss ? 'An ogre is among them' : p.lanes.length > 1 ? `${p.lanes.length} columns, ${p.total} strong` : `One column, ${p.total} strong`}</p><ul>${p.lanes.map(lane).join('')}</ul><p class="hint">${p.hint}</p>`); cls(scout, 'dread', p.boss);
+    html(scoutBody, `${p.faction ? `<p class="fac">${icon(p.factionIcon || 'skull')}<b>${p.factionName}</b></p>` : ''}<h3><span class="cap">N</span>ight ${p.wave}</h3><p class="sub">${p.boss ? p.bossLine || 'An ogre is among them' : p.lanes.length > 1 ? `${p.lanes.length} columns, ${p.total} strong` : `One column, ${p.total} strong`}</p><ul>${p.lanes.map(lane).join('')}</ul><p class="hint">${p.hint}</p>`); cls(scout, 'dread', p.boss); scout.style.setProperty('--fac', p.color || '');
   }
   function vital(o, t) { const f = clamp(t.hp / t.maxHp); if (Math.abs(f - o.f) > 0.0005 || o.first !== 1) { o.first = 1; if (f < o.f - 0.004) { o.el.classList.remove('hurt'); void o.el.offsetWidth; o.el.classList.add('hurt'); } o.f = f; sty(o.fill, 'transform', `scaleX(${f.toFixed(3)})`); sty(o.lag, 'transform', `scaleX(${f.toFixed(3)})`); txt(o.n, f > 0 && f < 0.01 ? 1 : Math.round(f * 100)); } cls(o.el, 'low', f < 0.35); cls(o.el, 'broken', t.breached); }
   let slow = 0;
@@ -77,7 +83,8 @@ export function createHud(game, root, ui) {
     const prog = W.total ? W.killed / W.total : 0, a = ph === 'dusk' ? clamp(st.time / DUSK_TIME) * 160 : ph === 'night' || ph === 'gameover' ? 160 + 40 * prog : ph === 'dawn' ? 200 + 160 * clamp(st.time / DAWN_TIME) : 0; sty(disc, 'transform', `rotate(${a.toFixed(1)}deg)`);
     cls(muster, 'on', W.active); if (W.active) { txt(foeN, W.alive); sty(foeBar, 'transform', `scaleX(${prog.toFixed(3)})`); }
     cls(muster2, 'on', ph === 'day' || ph === 'dawn'); if (ph === 'day' || ph === 'dawn') drawScout();
-    for (const t in builds) { const d = STRUCTURES[t], ok = game.build.allowed(t).ok; cls(builds[t], 'locked', !ok); cls(builds[t], 'poor', ok && !game.economy.canAfford(d.cost)); cls(builds[t], 'active', game.build.placing === t); attr(builds[t], 'aria-pressed', game.build.placing === t); }
+    for (const t in builds) { const d = STRUCTURES[t], ok = game.build.allowed(t).ok; cls(builds[t], 'locked', !ok); cls(builds[t], 'poor', ok && !game.economy.canAfford(game.economy.structCost(t))); txt(costEl[t], game.economy.structCost(t)); attr(builds[t], 'aria-label', `${d.name}, ${game.economy.structCost(t)} gold`); cls(builds[t], 'active', game.build.placing === t); attr(builds[t], 'aria-pressed', game.build.placing === t); }
+    for (const o of docks) { if (o.active) cls(o.el, 'active', o.active()); if (o.show) cls(o.el, 'hide', !o.show()); const bd = o.badge ? o.badge() : ''; txt(o.badgeEl, bd || ''); cls(o.badgeEl, 'on', !!bd); }
     cls(castleB, 'active', ui.panel?.castleOpen); cls(lanesB, 'active', game.build.lanesShown); attr(lanesB, 'aria-pressed', game.build.lanesShown); txt(speedT, `${game.speed}×`); cls(speedB, 'active', game.speed > 1); html(pauseB, icon(game.paused ? 'play' : 'pause')); cls(pauseB, 'active', game.paused); cls(root, 'paused', game.paused && st.playing);
     for (const n in spells) {
       const o = spells[n], s = n === 'oil' ? D.oilStatus() : D.spellStatus(n), av = n === 'oil' ? s.level > 0 : s.available; cls(o.b, 'locked', !av); cls(o.b, 'ready', av && s.ready); cls(o.b, 'active', game.build.targeting === n);
@@ -89,10 +96,10 @@ export function createHud(game, root, ui) {
   bus.on(EV.GOLD, ({ gold: g, delta, reason }) => { if (!delta) { shown = g; txt(goldEl, num(g)); return; } gold.classList.remove('bump'); void gold.offsetWidth; gold.classList.add('bump'); if (delta > 0 && reason === 'kill') tickAcc += delta; else { tickNow += delta; if (tickT < 0.45) tickT = Math.max(tickT, 0.001); } });
   const ticks = gold.querySelector('.ticks'); const free = Array.from({ length: 5 }, () => { const n = h('i'); ticks.append(n); n.addEventListener('animationend', () => { n.className = ''; }); return n; }); let ti = 0;
   function tickOut(d) { const n = free[ti++ % free.length]; n.className = ''; void n.offsetWidth; n.textContent = (d > 0 ? '+' : '−') + num(Math.abs(d)); n.className = d > 0 ? 'up' : 'down'; }
-  function addBoss({ enemy }) { if (bossRows.has(enemy)) return; const el = button('boss', `${enemy.def.name}. Select`, `<span class="bn">${icon('ogre')}${enemy.name || (game.waves.wave >= 10 ? 'Ogre Warlord' : enemy.def.name)}</span><span class="bar"><i class="lag"></i><i class="fill"></i><u></u></span>`, () => { game.build.select(enemy); ui.focus(enemy.position, 55); }); bossRows.set(enemy, { el, fill: el.querySelector('.fill'), lag: el.querySelector('.lag'), t: 0 }); bosses.append(el); }
+  function addBoss({ enemy }) { if (bossRows.has(enemy)) return; const el = button('boss', `${enemy.def.name}. Select`, `<span class="bn">${icon(enemy.bossIcon || 'ogre')}${enemy.name || (game.waves.wave >= 10 ? 'Ogre Warlord' : enemy.def.name)}${enemy.title ? `<small>${enemy.title}</small>` : ''}</span><span class="bar"><i class="lag"></i><i class="fill"></i>${(enemy.phaseMarks || [0.5]).map((f) => `<u style="left:${f * 100}%"></u>`).join('')}</span>`, () => { game.build.select(enemy); ui.focus(enemy.position, 55); }); bossRows.set(enemy, { el, fill: el.querySelector('.fill'), lag: el.querySelector('.lag'), t: 0 }); bosses.append(el); }
   bus.on(EV.BOSS_SPAWN, addBoss);
   return {
-    refresh, builds, spells, sealB, scout, lanesB, castleB, gold, muster: muster2,
+    refresh, slots, addDock, controls, builds, spells, sealB, scout, lanesB, castleB, gold, muster: muster2,
     update(rdt) {
       if ((slow -= rdt) <= 0) { slow = 0.1; refresh(); } if ((tickT -= rdt) <= 0 && (tickAcc || tickNow)) { tickT = 0.8; if (tickAcc + tickNow) tickOut(tickAcc + tickNow); tickAcc = tickNow = 0; }
       const g = game.economy.gold; if (shown !== g) { const d = g - shown; shown = Math.abs(d) < 1 ? g : shown + Math.sign(d) * Math.max(1, Math.abs(d) * Math.min(1, rdt * 9)); if ((d > 0 && shown > g) || (d < 0 && shown < g)) shown = g; txt(goldEl, num(shown)); }

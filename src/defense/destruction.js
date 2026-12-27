@@ -106,7 +106,7 @@ export function createDestruction(game, dmg, damage) {
   bus.on(EV.WALL_BREACH, ({ wall }) => collapse(wall));
 
   // ---------------------------------------------------------------------------------------------------------------- gate
-  const gate = W.gate, D = gate.doors.map((d) => ({ ...d, row: dmg.alloc(), a: 0, av: 0, fall: 0, fv: 0, base: d.pivot.position.clone() })), port = gate.portcullis, pBase = port.position.clone(), G = { burst: 0, shake: 0, vel: 0, bulge: 0, bulgeT: 0, ramY: 2.1, open: 0, portT: 0 }; gate.row = D[0].row;
+  const gate = W.gate, D = gate.doors.map((d) => ({ ...d, row: dmg.alloc(), a: 0, av: 0, fall: 0, fv: 0, base: d.pivot.position.clone() })), port = gate.portcullis, pBase = port.position.clone(), G = { burst: 0, shake: 0, vel: 0, bulge: 0, bulgeT: 0, ramY: 2.1, open: 0, portT: 0, sally: 0, sallyT: 0 }; gate.row = D[0].row;
   const HOLES = 'if(s.dist<140.){ vec4 hc=texture2D(uCrackTex,s.uv*vec2(.31,.22)+vRow*.37); if(vDmg.x>.62&&hc.a+vDmg.x*.55>1.22) discard; }';
   for (const d of D) { adopt(d.mesh, d.row, 'wood', { name: 'doorDmg', vert: DOOR_VERT, extraFrag: HOLES }); aux(d.row, d.side, 0, -1.1); d.mesh.geometry.setAttribute('aChunk', new THREE.Float32BufferAttribute(new Float32Array(d.mesh.geometry.attributes.position.count).fill(-1), 1)); }
   function aux(row, x, y, z, w = 0) { const o = (row * (dmg.data.length / dmg.rows)) + 4, a = dmg.data; if (a[o] === x && a[o + 1] === y && a[o + 2] === z && a[o + 3] === w) return; a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = w; dmg.dirty = true; }
@@ -129,16 +129,17 @@ export function createDestruction(game, dmg, damage) {
   bus.on(EV.GATE_REPAIRED, () => { G.open = 0; syncGate(gate.hp / gate.maxHp); game.audio.play('portcullis', pBase, { volume: 0.7 }); game.fx.spawn('repairDust', _w.set(0, PLATEAU_Y + 3, 38).clone(), { scale: 2 }); });
   function stepGate(h) {
     G.vel += (-260 * G.shake - 13 * G.vel) * h; G.shake += G.vel * h; G.bulge += (G.bulgeT - G.bulge) * Math.min(1, h * 5);
+    if (G.sallyT > 0) G.sallyT -= h; G.sally += ((G.sallyT > 0 && !G.open ? 1 : 0) - G.sally) * (1 - Math.exp(-2.6 * h)); if (G.sally < 0.002) G.sally = 0;      // opened for friends
     for (const d of D) {
       const flat = d.side > 0; // the right leaf is torn off its hinges, the left one swings wide and hangs crooked
       if (G.open) { if (flat) { d.fv += Math.sin(Math.min(1.5, d.fall) + 0.12) * 7.5 * h; d.fall += d.fv * h; if (d.fall > 1.5) { d.fall = 1.5; d.fv = d.fv > 0.6 ? -d.fv * 0.24 : 0; } } else { d.av += (9 * (1 - d.a / 1.75) - d.av * 1.1) * h; d.a += d.av * h; if (d.a > 1.72) { d.a = 1.72; d.av *= -0.3; } d.fall = Math.min(0.075, d.fall + h * 0.1); } }
-      else { const k = 1 - Math.exp(-3.2 * h); d.a += (0 - d.a) * k; d.fall += (0 - d.fall) * k; d.av = d.fv = 0; if (d.a < 0.002) d.a = 0; if (d.fall < 0.002) d.fall = 0; }
+      else { const k = 1 - Math.exp(-3.2 * h); d.a += (1.5 * G.sally - d.a) * (G.sally ? 1 - Math.exp(-6 * h) : k); d.fall += (0 - d.fall) * k; d.av = d.fv = 0; if (d.a < 0.002) d.a = 0; if (d.fall < 0.002) d.fall = 0; }
     }
     const pt = G.open ? 1 : 0; G.portT += (pt - G.portT) * (1 - Math.exp(-(pt ? 1.2 : 3) * h)); if (Math.abs(pt - G.portT) < 0.002) G.portT = pt;
   }
   function drawGate() {
     const j = G.shake; for (const d of D) { const p = d.pivot; p.rotation.order = 'YXZ'; p.rotation.y = -d.side * (d.a + Math.max(0, -j) * 0.035); p.rotation.x = -d.fall - j * 0.012 * (G.open ? 0 : 1); p.rotation.z = d.side < 0 && G.open ? -d.fall : 0; p.position.set(d.base.x, d.base.y + (d.side > 0 ? smoothstep(0.9, 1.5, d.fall) * 0.42 : 0), d.base.z + (G.open ? 0 : j * 0.06)); aux(d.row, d.side, G.bulge + Math.max(0, -j) * 0.25, G.ramY - 3.2); }
-    const t = G.portT, dr = t < 0.35 ? 0 : (t - 0.35) / 0.65; port.position.set(pBase.x + (t > 0 ? Math.sin(t * 40) * 0.05 * (1 - t) : 0), pBase.y - smoothstep(0, 0.25, t) * 0.5 + smoothstep(0.5, 1, t) * 0.65, pBase.z - dr * 0.6); port.rotation.set(-1.44 * dr * dr, 0, 0.16 * smoothstep(0, 0.3, t) * (1 - dr * 0.7));
+    const t = G.portT, dr = t < 0.35 ? 0 : (t - 0.35) / 0.65; port.position.set(pBase.x + (t > 0 ? Math.sin(t * 40) * 0.05 * (1 - t) : 0), pBase.y - smoothstep(0, 0.25, t) * 0.5 + smoothstep(0.5, 1, t) * 0.65 + smoothstep(0, 1, G.sally) * 4.6, pBase.z - dr * 0.6); port.rotation.set(-1.44 * dr * dr, 0, 0.16 * smoothstep(0, 0.3, t) * (1 - dr * 0.7));
   }
 
   // ---------------------------------------------------------------------------------------------------------------- keep
@@ -170,8 +171,12 @@ export function createDestruction(game, dmg, damage) {
   const timers = []; function after(t, fn) { timers.push({ t, fn }); }
   const S = {
     rubble, bodies, keepCollapse, gateAnim: G, after,
+    // friends at the gate: call it every step while somebody of ours is in or near the passage. Returns true once the way is clear
+    passGate() { if (gate.breached) return true; if (G.sallyT <= 0 && G.sally < 0.05) game.audio.play('portcullis', pBase, { volume: 0.45, pitch: 1.1 }); G.sallyT = 1.4; return G.sally > 0.55; },
     get collapsing() { return fall; },
-    setUpgrade(key, level) { if (key === 'walls') { const m = CASTLE_UPGRADES.walls.values[level] || 1; for (const w of walls) damage.setMaxHp(w, HP.wall * m); layAnchors(level); } else if (key === 'gate') { damage.setMaxHp(gate, HP.gate * (CASTLE_UPGRADES.gate.values[level] || 1)); for (const b of bands) b.visible = b.userData.level <= level; } },
+    // hit points of the masonry: base, bought upgrades, then the realm's modifiers
+    refreshHp() { const M = game.mods, U = game.defense?.upgrades || { walls: 0, gate: 0 }, s = M.mul('structure.hp'), set = (t, m) => { if (Math.abs(t.maxHp - m) > 0.5) damage.setMaxHp(t, m); }; const mw = HP.wall * (CASTLE_UPGRADES.walls.values[U.walls] || 1) * s * M.mul('wall.hp'); for (const w of walls) set(w, mw); set(gate, HP.gate * (CASTLE_UPGRADES.gate.values[U.gate] || 1) * s * M.mul('gate.hp')); set(keep, HP.keep * s * M.mul('keep.hp')); },
+    setUpgrade(key, level) { if (key === 'walls') { const m = (CASTLE_UPGRADES.walls.values[level] || 1) * game.mods.mul('structure.hp') * game.mods.mul('wall.hp'); for (const w of walls) damage.setMaxHp(w, HP.wall * m); layAnchors(level); } else if (key === 'gate') { damage.setMaxHp(gate, HP.gate * (CASTLE_UPGRADES.gate.values[level] || 1) * game.mods.mul('structure.hp') * game.mods.mul('gate.hp')); for (const b of bands) b.visible = b.userData.level <= level; } },
     fixedUpdate(h) {
       stepBodies(h); rubble.fixedUpdate(h); stepGate(h); for (let i = timers.length - 1; i >= 0; i--) if ((timers[i].t -= h) <= 0) { const f = timers[i].fn; timers.splice(i, 1); f(); } if (fall > 0 && fall < 1) { fall = Math.min(1, fall + h / 2.9); for (const r of keep.rows) aux(r, fall, 0, 0); }
     },
@@ -180,7 +185,7 @@ export function createDestruction(game, dmg, damage) {
       bodies.length = returning.length = timers.length = 0; data.fill(0); tex.needsUpdate = true; for (const [g, o] of idxOrig) { g.index.array.set(o); g.index.clearUpdateRanges(); g.index.needsUpdate = true; } while (burning.length) for (const h of burning.pop()) h?.stop?.(); fall = 0;
       for (const list of [...walls.map((w) => w.recs), keep.recs]) for (const r of list) { r.state = 0; r.shown = true; }
       for (const t of [...walls, gate, keep]) { t.maxHp = t.kind === 'wall' ? HP.wall : t.kind === 'gate' ? HP.gate : HP.keep; t.hp = t.maxHp; t.alive = true; t.breached = false; t.stage = 0; t.ruin = false; t.lastFrom = 1; dmg.clear(t.row); } for (const d of D) { dmg.clear(d.row); d.a = d.av = d.fall = d.fv = 0; } for (const r of keep.rows) dmg.clear(r);
-      Object.assign(G, { shake: 0, vel: 0, bulge: 0, bulgeT: 0, ramY: 2.1, open: 0, portT: 0 }); rubble.reset(); S.setUpgrade('walls', 0); S.setUpgrade('gate', 0); drawGate();
+      Object.assign(G, { shake: 0, vel: 0, bulge: 0, bulgeT: 0, ramY: 2.1, open: 0, portT: 0, sally: 0, sallyT: 0 }); rubble.reset(); S.setUpgrade('walls', 0); S.setUpgrade('gate', 0); drawGate();
     },
   };
   return S;

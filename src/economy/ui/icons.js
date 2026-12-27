@@ -50,8 +50,10 @@ const P = {
 };
 P.archer_foe = P.foearcher;
 const FOE = { infantry: 'infantry', archer: 'foearcher', mage: 'foemage', skeleton: 'skeleton', brute: 'brute', ram: 'ram', catapult: 'catapult', ogre: 'ogre' };
+// other systems add their own drawings: 24x24 viewBox, 1.5 stroke, fine hatching in <path class="e">
+export const addIcon = (name, svg) => { P[name] = svg; };
 export const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${P[n] || P.shield}</svg>`;
-export const foeIcon = (type, cls = '') => icon(FOE[type] || 'infantry', cls);
+export const foeIcon = (type, cls = '') => icon(FOE[type] || (P[type] ? type : 'infantry'), cls);
 
 // shared paint servers: must live in an element that is never display:none
 export const DEFS = '<svg class="defs" width="0" height="0" aria-hidden="true"><defs><radialGradient id="wx" cx="38%" cy="30%" r="80%"><stop offset="0" stop-color="#c8463a"/><stop offset=".45" stop-color="#96281f"/><stop offset="1" stop-color="#5a120e"/></radialGradient></defs></svg>';

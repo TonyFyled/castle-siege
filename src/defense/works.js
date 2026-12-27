@@ -52,7 +52,7 @@ export function createWorks(game, garrison, towers) {
   }
   function strike(c, m) {
     const t = c.target; if (!t || !(t.hp < t.maxHp)) return; const mates = c.members.reduce((n, q) => n + (q.alive && q.work > 0.5 ? 1 : 0), 0); void mates;
-    const got = game.damage.heal(t, (c.def.tracks.speed.values[c.levels.speed] * SWING) / 2); c.repaired += got; const s = m.spot; _p.set(m.position.x + (s.fx - m.position.x) * 0.0, m.position.y + 1.35, m.position.z); const dx = s.fx - m.position.x, dz = s.fz - m.position.z, l = hyp(dx, dz) || 1; _p.x += (dx / l) * 1.0; _p.z += (dz / l) * 1.0;
+    const got = game.damage.heal(t, (c.def.tracks.speed.values[c.levels.speed] * game.mods.mul('repair.speed') * SWING) / 2); c.repaired += got; const s = m.spot; _p.set(m.position.x + (s.fx - m.position.x) * 0.0, m.position.y + 1.35, m.position.z); const dx = s.fx - m.position.x, dz = s.fz - m.position.z, l = hyp(dx, dz) || 1; _p.x += (dx / l) * 1.0; _p.z += (dz / l) * 1.0;
     game.audio.play('hammer', _p, { volume: 0.5, pitch: rand(0.86, 1.16) }); game.fx.spawn('repairDust', _p, { scale: 0.45 });
   }
   function stepCrew(c, h, ci) {
@@ -79,7 +79,7 @@ export function createWorks(game, garrison, towers) {
     for (const e of L.slice()) {
       if (!s.alive) return; if (!e.alive || e.route || e.air || Math.abs(e.position.y - s.position.y) > 1.8) continue; const dx = e.position.x - s.position.x, dz = e.position.z - s.position.z, lx = dx * c - dz * n, lz = dx * n + dz * c; if (Math.abs(lx) > 2.35 + e.radius || Math.abs(lz) > 1.05 + e.radius) continue;
       game.enemies.applyStatus(e, 'snag', { duration: 0.35, factor: e.big ? 0.7 : 0.38 }); const next = s.snag.get(e.uid) || 0; if (now < next) continue; s.snag.set(e.uid, now + 0.95);
-      _p.set(e.position.x, e.position.y + 0.9, e.position.z); game.damage.applyDamage(e, s.def.contactDamage, s, { type: 'pierce', point: _p }); game.fx.spawn('woodHit', _p, { scale: 0.5 }); game.audio.play('spikes', _p, { volume: 0.6 }); s.uses -= e.big ? 3 : 1; towers.wound(s);
+      _p.set(e.position.x, e.position.y + 0.9, e.position.z); game.damage.applyDamage(e, s.def.contactDamage * game.mods.mul('trap.damage'), s, { type: 'pierce', point: _p }); game.fx.spawn('woodHit', _p, { scale: 0.5 }); game.audio.play('spikes', _p, { volume: 0.6 }); s.uses -= e.big ? 3 : 1; towers.wound(s);
       if (s.uses <= 0) { game.damage.applyDamage(s, s.hp + 1, e, { type: 'blunt', point: _p }); return; }
     }
   }

@@ -10,7 +10,8 @@ const ORDER = new Set(['menu', 'day', 'dusk', 'night', 'dawn', 'gameover']);
 export function createState(game) {
   const { bus } = game;
   let fallT = -1;                                    // wall-clock seconds since the keep fell, -1 = not falling
-  let cinematicPending = false;
+  let cinematicPending = false, run = false;
+  const endRun = (reason) => { if (!run) return; run = false; bus.emit(EV.RUN_ENDED, { reason, nights: game.economy.stats.nights, stats: { ...game.economy.stats } }); };
   const state = {
     phase: 'menu', time: 0, day: 1,
     get building() { return state.phase === 'day' || state.phase === 'dusk' || state.phase === 'dawn'; },
@@ -19,22 +20,24 @@ export function createState(game) {
       if (!ORDER.has(to)) throw new Error('Unknown phase ' + to);
       const from = state.phase; if (from === to) return;
       state.phase = to; state.time = 0; bus.emit(EV.STATE, { from, to });
+      if (to === 'day') bus.emit(EV.DAY, { day: state.day }); else if (to === 'night') bus.emit(EV.NIGHT, { night: game.waves.wave });
     },
     startGame() {
       if (state.phase !== 'menu') return;
-      cinematicPending = false; state.set('day');
+      cinematicPending = false; run = true; bus.emit(EV.RUN_START, {}); game.economy.begin(); state.set('day');
       const cam = game.cameraCtl; if (cam && !cam.free) cam.setMode('strategic');
     },
-    restart() { game.reset(); state.startGame(); },
+    get running() { return run; },
+    restart() { endRun('abandoned'); game.reset(); state.startGame(); },
     toMenu() {
-      const from = state.phase; game.reset(); state.phase = 'menu'; state.time = 0;
+      const from = state.phase; endRun('abandoned'); game.reset(); state.phase = 'menu'; state.time = 0;
       bus.emit(EV.STATE, { from, to: 'menu' }); cinematicPending = true;
     },
     // the keep has fallen: slow the world, let the collapse play, then show the chronicle.
     // Defense collapses the keep on KEEP_DESTROYED, the camera frames it on STATE 'gameover'.
     defeat() {
       if (!state.playing) return;
-      game.waves.halt(); fallT = 0; game.setPaused(false); game.speed = 1; game.timeScale = 0.3; state.set('gameover');
+      game.input.release(); game.waves.halt(); fallT = 0; game.setPaused(false); game.speed = 1; game.timeScale = 0.3; state.set('gameover'); endRun('defeat');
     },
     postInit() { bus.on(EV.KEEP_DESTROYED, () => state.defeat()); cinematicPending = true; },
     fixedUpdate(h) {
@@ -49,7 +52,7 @@ export function createState(game) {
         if (fallT >= FALL_TIME) { fallT = -1; if (game.ui.showGameOver) game.ui.showGameOver(); }
       }
     },
-    reset() { state.phase = 'menu'; state.time = 0; state.day = 1; fallT = -1; game.timeScale = 1; game.speed = 1; },
+    reset() { run = false; state.phase = 'menu'; state.time = 0; state.day = 1; fallT = -1; game.timeScale = 1; game.speed = 1; },
   };
   return state;
 }

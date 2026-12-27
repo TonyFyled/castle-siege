@@ -16,7 +16,7 @@ export const EV = {
   BOSS_SPAWN: 'boss:spawn',          // {enemy}   -> UI boss bar + camera intro
   BOSS_DEAD: 'boss:dead',            // {enemy}
   // structures
-  DAMAGE: 'damage:dealt',            // {target, amount, source, point}
+  DAMAGE: 'damage:dealt',            // {target, amount, source, point, cls:'physical'|'fire'|'frost'|'lightning'|'holy'|'arcane', mult: resist multiplier that applied (1 = none), info}
   WALL_STAGE: 'wall:stage',          // {wall, stage, prev}
   WALL_BREACH: 'wall:breach',        // {wall}
   WALL_REPAIRED: 'wall:repaired',    // {wall}  breach closed again
@@ -34,7 +34,44 @@ export const EV = {
   // selection / ui
   SELECT: 'ui:select',               // {entity|null}
   TOAST: 'ui:toast',                 // {text, tone:'info'|'warn'|'danger'|'gold'}
-  CAMERA_MODE: 'camera:mode',        // {mode}
+  CAMERA_MODE: 'camera:mode',        // {mode} 'strategic'|'inspect'|'cinematic'|'rig' (rig = an external camera such as the hero's)
+  MODS: 'mods:changed',              // {} at most once per frame, after game.mods changed
+
+  // ---- kingdom expansion -------------------------------------------------------------------------------------------
+  // the run
+  RUN_START: 'game:run-started',     // {} a new siege begins (after reset, gold already set)
+  RUN_ENDED: 'game:run-ended',       // {reason:'defeat'|'abandoned', nights, stats} exactly once per run, before anything is reset
+  DAY: 'game:day-started',           // {day}
+  NIGHT: 'game:night-started',       // {night}
+  WAVE_DONE: 'game:wave-completed',  // {wave, bonus, held, boss, faction}
+  // army
+  UNIT_RECRUITED: 'army:unit-recruited', // {unit}
+  UNIT_SELECTED: 'army:unit-selected',   // {units:[...]} (empty = nothing selected)
+  ORDER: 'army:order-issued',        // {order, units, x, z, target}
+  SQUAD_DEFEATED: 'army:squad-defeated', // {squad}
+  UNIT_LEVEL: 'army:unit-level-up',  // {unit, level}
+  UNIT_DIED: 'army:unit-died',       // {unit, source}
+  // hero
+  HERO_SELECTED: 'hero:selected',    // {id}
+  HERO_CONTROL: 'hero:control',      // {active} the player took or left direct control
+  HERO_ABILITY: 'hero:ability-used', // {hero, ability, slot:'q'|'e'|'r'|'f'}
+  HERO_LEVEL: 'hero:level-up',       // {hero, level}
+  HERO_DOWN: 'hero:knocked-down',    // {hero}
+  HERO_REVIVED: 'hero:revived',      // {hero}
+  // factions
+  INVASION: 'faction:invasion-started', // {faction, wave, boss}
+  FBOSS_SPAWN: 'faction:boss-spawned',  // {enemy, faction}
+  FBOSS_DEAD: 'faction:boss-defeated',  // {enemy, faction, source}
+  // kingdom events
+  EVENT_START: 'event:started',      // {event}
+  EVENT_END: 'event:ended',          // {event}
+  EVENT_CHOICE: 'event:choice-made', // {event, choice}
+  // progression
+  RENOWN: 'progression:renown-earned',      // {amount, total, reason}
+  RESEARCH: 'progression:research-unlocked',// {id, level}
+  RELIC: 'progression:relic-acquired',      // {id}
+  EQUIPMENT: 'progression:equipment-changed', // {hero, slot, item}
+  PROGRESS: 'progression:changed',          // {} saved data changed (refresh open pages)
 };
 const VALID = new Set(Object.values(EV));
 export class EventBus {

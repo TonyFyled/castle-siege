@@ -7,7 +7,8 @@ import { createMarkers } from './ui/markers.js';
 import { createMinimap } from './ui/minimap.js';
 import { createMenus } from './ui/menus.js';
 import { createCoach } from './ui/coach.js';
-import { icon, DEFS } from './ui/icons.js';
+import { icon, seal, foeIcon, addIcon, DEFS } from './ui/icons.js';
+import * as dom from './ui/dom.js';
 // ============================================================================
 // UI ROOT — assembles the war ledger, owns the keyboard, toasts, banners, preferences and pause bookkeeping.
 // ============================================================================
@@ -15,9 +16,25 @@ const STORE = 'cs_prefs', DEFAULTS = { quality: null, master: 0.8, music: 0.6, s
 const BUILD_KEYS = { Digit1: 'archer', Digit2: 'cannon', Digit3: 'mage', Digit4: 'spikes', Digit5: 'repair', Numpad1: 'archer', Numpad2: 'cannon', Numpad3: 'mage', Numpad4: 'spikes', Numpad5: 'repair' };
 
 export function createUI(game) {
-  const { bus } = game; let root, hud, panel, markers, map, menus, coach, toasts, banner, bT, bS, fps, hint, bannerT = 0, userPause = false, tipT = 0, fpsT = 0, unlocked = false; const recent = new Map();
+  const { bus } = game; let root, hud, panel, markers, map, menus, coach, toasts, banner, bT, bS, fps, hint, bannerT = 0, userPause = false, tipT = 0, fpsT = 0, unlocked = false; const recent = new Map(), hot = new Map(), late = []; let left = null;
   const prefs = { ...DEFAULTS, ...load() }; prefs.quality = game.autoQuality ? 'auto' : game.quality.level;
   const ui = {
+    // ======================================================================== for the other systems (call from postInit on; see docs/expansion/CONTRACTS.md §5)
+    dom, icon, seal, foeIcon, addIcon,
+    css(id, text) { const k = 'cs-x-' + id; let s = document.getElementById(k); if (!s) document.head.append((s = h('style', { id: k }))); s.textContent = text; },
+    slot: (name) => hud.slots[name], addDock: (o) => hud.addDock(o),
+    // full-screen pages. While one is open a running siege is paused and the battlefield gets no input. Esc or ui.back() returns
+    addPage: (name, el, label, opts) => menus.add(name, el, label, opts), openPage(name) { if (game.state.playing) game.build.cancel(); menus.open(name); }, closePage: () => menus.close(), back: () => menus.back(), get page() { return menus && menus.active; },
+    addTitleItem: (label, fn, sub) => menus.addTitleItem(label, fn, sub), setGate: (page) => menus.setGate(page), begin: () => menus.begin(true),
+    addGuide: (title, prose, rows) => menus.addGuide(title, prose, rows),
+    addPanel: (kind, fn) => panel.addKind(kind, fn),
+    // a hotkey while a siege is running, also in hero mode when the hero does not use the key. fn(event) may return false to let the key do what it did before
+    addKey(code, fn) { if (hot.has(code)) console.warn('hotkey taken', code); hot.set(code, fn); },
+    // the space under the treasury belongs to one panel at a time: claiming it closes the previous owner's panel
+    claimLeft(id, close) { if (left && left.id !== id) { const c = left.close; left = null; c(); } left = { id, close }; }, releaseLeft(id) { if (left && left.id === id) left = null; }, get leftOwner() { return left && left.id; },
+    word: (pos, text, tone, dur) => markers && markers.word(pos, text, tone, dur),
+    lesson: (id, text, on, opts) => coach && coach.lesson(id, text, on, opts),
+    heroMode(on) { cls(root, 'heromode', on); hideTip(); hud.refresh(); },
     prefs, testVisible: false, get panel() { return panel; }, get menus() { return menus; }, get hud() { return hud; }, get coach() { return coach; }, get root() { return root; },
     savePrefs() { try { localStorage.setItem(STORE, JSON.stringify(prefs)); } catch { /* private mode */ } },
     applyAudio() { const A = game.audio; if (!A || !A.setVolume) return; A.setVolume('master', prefs.master); A.setVolume('music', prefs.music); A.setVolume('effects', prefs.sfx); A.setVolume('ambience', prefs.sfx); },
@@ -41,13 +58,13 @@ export function createUI(game) {
       const host = document.getElementById('ui'); if (!document.getElementById('cs-style')) document.head.append(h('style', { id: 'cs-style' }, css));
       host.replaceChildren(); root = h('div', { class: 'cs', html: DEFS }); host.append(root); bakeTextures(root); setClickSound(() => game.audio?.play('uiClick', null, { volume: 0.6 }));
       markers = createMarkers(game, root, ui); hud = createHud(game, root, ui); map = createMinimap(game, root, ui); panel = createPanel(game, root, ui);
-      toasts = h('div', { class: 'toasts' }); bT = h('b'); bS = h('span'); banner = h('div', { class: 'banner', role: 'status' }, bT, bS); fps = h('div', { class: 'fps' }); hint = h('div', { class: 'cinehint', html: '<kbd>Space</kbd> Return to command' });
-      root.append(toasts, banner, hint, fps); coach = createCoach(game, root, ui, hud); menus = createMenus(game, root, ui); installTooltip(root);
+      toasts = h('div', { class: 'toasts' }); const stack = h('div', { class: 'rstack' }, hud.slots.side, toasts); bT = h('b'); bS = h('span'); banner = h('div', { class: 'banner', role: 'status' }, bT, bS); fps = h('div', { class: 'fps' }); hint = h('div', { class: 'cinehint', html: '<kbd>Space</kbd> Return to command' });
+      root.append(fps, stack, banner, hint); coach = createCoach(game, root, ui, hud); menus = createMenus(game, root, ui); installTooltip(root);
       root.addEventListener('pointerover', (e) => { const b = e.target.closest && e.target.closest('button'); if (b && !b.contains(e.relatedTarget)) game.audio?.play('uiHover', null, { volume: 0.25 }); });
       root.addEventListener('contextmenu', (e) => e.preventDefault()); root.addEventListener('dragstart', (e) => e.preventDefault());
       addEventListener('keydown', onKey, { capture: true }); addEventListener('pointerdown', unlock, { capture: true });
-      bus.on(EV.TOAST, (e) => ui.toast(e.text, e.tone)); bus.on(EV.STATE, onState); bus.on(EV.WAVE_START, ({ wave, boss }) => { if (boss) ui.banner(wave % 10 === 0 ? 'The Warlord marches' : 'An ogre marches', 'Keep him slowed, keep him burning', 'dread'); });
-      bus.on(EV.WAVE_END, ({ wave, bonus, held }) => ui.banner(`Night ${wave} is broken`, `${num(bonus)} gold${held ? ', and no wall was breached' : ''}`)); bus.on(EV.BOSS_DEAD, () => ui.toast('The ogre is down.', 'gold')); bus.on(EV.STRUCT_DESTROYED, ({ structure }) => { if (structure.kind === 'tower') ui.toast(`${structure.def.name} destroyed.`, 'danger'); });
+      bus.on(EV.TOAST, (e) => ui.toast(e.text, e.tone)); bus.on(EV.STATE, onState); bus.on(EV.WAVE_START, ({ wave, boss }) => { if (!boss) return; const p = game.waves.preview(wave); ui.banner(p.bossTitle || (wave % 10 === 0 ? 'The Warlord marches' : 'An ogre marches'), p.bossSub || 'Keep him slowed, keep him burning', 'dread'); });
+      bus.on(EV.WAVE_END, ({ wave, bonus, held }) => ui.banner(`Night ${wave} is broken`, `${num(bonus)} gold${held ? ', and no wall was breached' : ''}`)); bus.on(EV.BOSS_DEAD, (d) => { const e = d && (d.enemy || d.boss); ui.toast(e && e.name ? `${e.name} is down.` : 'The ogre is down.', 'gold'); }); bus.on(EV.STRUCT_DESTROYED, ({ structure }) => { if (structure.kind === 'tower') ui.toast(`${structure.def.name} destroyed.`, 'danger'); });
       bus.on(EV.CAMERA_MODE, ({ mode }) => cls(root, 'cine', mode === 'cinematic')); bus.on(EV.PAUSE, () => hud.refresh());
       ui.applyFps(); setPhase('menu'); menus.open('title', { root: true });
       if (game.manual) { const f = game.debug.frame; game.debug.frame = () => { const free = !!(game.cameraCtl && game.cameraCtl.free) && !ui.testVisible; root.style.visibility = free ? 'hidden' : ''; f(); }; }
@@ -57,7 +74,7 @@ export function createUI(game) {
       hud.update(rdt); markers.update(rdt); map.update(rdt); panel.update(rdt); coach.update(rdt); if (bannerT > 0 && (bannerT -= rdt) <= 0) banner.classList.remove('on'); if ((tipT -= rdt) <= 0) { tipT = 0.4; refreshTip(); }
       if (prefs.fps && (fpsT -= rdt) <= 0) { fpsT = 0.5; txt(fps, `${Math.round(1000 / Math.max(1, game.frameMs))} fps`); }
     },
-    reset() { if (!root) return; userPause = false; menus.close(); hud.reset(); panel.reset(); markers.reset(); coach.reset(); toasts.replaceChildren(); banner.classList.remove('on'); bannerT = 0; recent.clear(); hideTip(); },
+    reset() { if (!root) return; userPause = false; menus.close(); hud.reset(); panel.reset(); markers.reset(); coach.reset(); toasts.replaceChildren(); banner.classList.remove('on'); bannerT = 0; recent.clear(); left = null; cls(root, 'heromode', false); hideTip(); },
   };
   function unlock() { if (!unlocked) { unlocked = true; game.audio?.unlock?.(); } }
   function syncPause() { if (game.state.playing) game.setPaused(userPause || !!menus.active); else if (game.paused) game.setPaused(false); }
@@ -74,10 +91,10 @@ export function createUI(game) {
       e.stopImmediatePropagation(); return;
     }
     const f = document.activeElement; if ((c === 'Space' || c === 'Enter') && f && f.tagName === 'BUTTON' && root.contains(f)) { e.stopImmediatePropagation(); return; }
-    if (!game.state.playing) return; const B = game.build; if (c === 'BracketLeft') return B.rotate(-1); if (c === 'BracketRight') return B.rotate(1); if (c === 'Tab') { e.preventDefault(); if (!e.repeat) ui.cycleSpeed(); return; } if (e.repeat) return;
+    if (!game.state.playing) return; const B = game.build; if (hot.has(c)) { if (e.repeat) return; const used = hot.get(c)(e); hud.refresh(); if (used !== false) return; } if (game.input.mode === 'hero' && c !== 'Escape' && !['Tab', 'KeyP', 'KeyH', 'KeyM', 'KeyN', 'KeyL'].includes(c)) return; if (c === 'BracketLeft') return B.rotate(-1); if (c === 'BracketRight') return B.rotate(1); if (c === 'Tab') { e.preventDefault(); if (!e.repeat) ui.cycleSpeed(); return; } if (e.repeat) return;
     if (BUILD_KEYS[c]) { B.begin(BUILD_KEYS[c]); hud.refresh(); return; }
     switch (c) {
-      case 'Escape': e.preventDefault(); if (B.cancel()) break; if (game.cameraCtl?.mode === 'cinematic') { game.cameraCtl.setMode('strategic'); break; } if (panel.castleOpen) { panel.close(); break; } if (B.selected) { B.select(null); break; } ui.openMenu(); break;
+      case 'Escape': e.preventDefault(); if (B.cancel()) break; if (game.cameraCtl?.intro) { game.cameraCtl.stop(); break; } if (left && left.id !== 'ledger') { const f = left.close; left = null; f(); break; } if (game.cameraCtl?.mode === 'cinematic') { game.cameraCtl.setMode('strategic'); break; } if (panel.castleOpen) { panel.close(); break; } if (B.selected) { B.select(null); break; } ui.openMenu(); break;
       case 'KeyQ': B.aim('lightning'); break; case 'KeyE': B.aim('frost'); break; case 'KeyR': B.aim('meteor'); break; case 'KeyT': B.oil(); break;
       case 'KeyN': ui.startNight(); break; case 'KeyP': ui.togglePause(); break; case 'KeyH': B.cancel(); menus.open('guide'); break; case 'KeyL': B.toggleLanes(); break; case 'KeyC': panel.toggleCastle(); break;
       case 'KeyM': { const A = game.audio; if (A?.toggleMute) { A.toggleMute(); ui.toast(A.muted ? 'Sound off.' : 'Sound on.', 'info'); } break; } default: return;

@@ -12,12 +12,13 @@ const KEYS = [
 ];
 export function createMenus(game, root, ui) {
   const prefs = ui.prefs; let active = null, back = null, lastFocus = null; const pages = {};
-  const layer = h('div', { class: 'pages' }); root.append(layer);
+  const layer = h('div', { class: 'pages' }), hooks = {}; root.append(layer);
   const page = (name, el, label) => { el.classList.add('page'); el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', label); el.inert = true; layer.append(el); pages[name] = el; return el; };
   const item = (label, fn, sub) => button('mitem', label, `<span>${label}</span>${sub ? `<small>${sub}</small>` : ''}`, fn);
   // ---- title
-  const begin = button('sealb grand', 'Begin the siege', `${seal('castle')}<span><b>Begin the siege</b><small>Night one waits beyond the hills</small></span>`, () => { M.close(); game.state.startGame(); });
-  page('title', h('div', { class: 'title' }, h('div', { class: 'shade' }), h('div', { class: 'tcol' }, h('h1', { html: wordmark(['CASTLE', 'SIEGE']) }), h('p', { class: 'strap' }, 'Build by day. Hold the walls by night.'), begin, h('nav', { class: 'mlist' }, item('How to play', () => M.open('guide')), item('Settings', () => M.open('settings'))))), 'Castle Siege');
+  const begin = button('sealb grand', 'Begin the siege', `${seal('castle')}<span><b>Begin the siege</b><small>Night one waits beyond the hills</small></span>`, () => M.begin());
+  const extra = h('div', { class: 'mlist' }); let gate = null;
+  page('title', h('div', { class: 'title' }, h('div', { class: 'shade' }), h('div', { class: 'tcol' }, h('h1', { html: wordmark(['CASTLE', 'SIEGE']) }), h('p', { class: 'strap' }, 'Build by day. Hold the walls by night.'), begin, h('nav', { class: 'mlist' }, extra, item('How to play', () => M.open('guide')), item('Settings', () => M.open('settings'))))), 'Castle Siege');
   // ---- pause
   page('pause', h('div', { class: 'veil' }, h('div', { class: 'plate board' }, h('h2', null, 'The siege waits'), h('div', { class: 'orn', html: RULE }), h('nav', { class: 'mlist' }, item('Resume', () => M.close()), item('How to play', () => M.open('guide')), item('Settings', () => M.open('settings')), item('Start over', () => { M.close(); game.state.restart(); }, 'Day one, empty purse'), item('Leave for the title', () => { M.close(); game.state.toMenu(); })))), 'Paused');
   // ---- settings
@@ -29,21 +30,32 @@ export function createMenus(game, root, ui) {
     radio('Quality', 'quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], (v) => game.chooseQuality(v)), slider('Master volume', 'master', () => ui.applyAudio()), slider('Music', 'music', () => ui.applyAudio()), slider('Effects', 'sfx', () => ui.applyAudio()),
     slider('Camera shake', 'shake', () => ui.applyShake()), toggle('Show frames per second', 'fps', () => ui.applyFps()), h('div', { class: 'foot' }, item('Done', () => M.back())))), 'Settings');
   // ---- guide
+  const keysEl = h('div', { class: 'keys' }), proseEl = h('div', { class: 'prose' }); const keyRows = (rows) => h('dl', null, rows.map(([k, d]) => h('div', null, h('dt', { html: k.split(' ').length > 1 && k.length <= 7 ? k.split(' ').map((q) => `<kbd>${q}</kbd>`).join('') : `<kbd>${k}</kbd>` }), h('dd', null, d))));
   page('guide', h('div', { class: 'veil' }, h('div', { class: 'vellum book' }, h('h2', null, h('span', { class: 'cap' }, 'H'), 'ow to hold a castle'),
-    h('div', { class: 'cols' }, h('div', { class: 'prose' }, h('p', null, 'By day, spend your gold. Towers need open ground inside the walls or close before them. Click a tower to improve its reach, its pace and its strength.'), h('p', null, 'When you are ready, sound the horn. The host marches at nightfall, and the scouts will have told you which walls it wants.'), h('p', null, 'A broken wall is an open door. Repair crews mend stone through the night; by day you may pay to mend it at once.'), h('p', null, 'Mage Towers cast for themselves. Turn that off and you choose the moment. Every fifth night an ogre comes. When the keep falls, the siege is over.')),
-      h('div', { class: 'keys' }, KEYS.map(([t, rows]) => h('section', null, h('h3', null, t), h('dl', null, rows.map(([k, d]) => h('div', null, h('dt', { html: k.split(' ').length > 1 && k.length <= 7 ? k.split(' ').map((q) => `<kbd>${q}</kbd>`).join('') : `<kbd>${k}</kbd>` }), h('dd', null, d)))))))), h('div', { class: 'foot' }, item('Close the book', () => M.back())))), 'How to play');
+    h('div', { class: 'cols scroll' }, h('div', { class: 'gcol' }, h('p', null, 'By day, spend your gold. Towers need open ground inside the walls or close before them. Click a tower to improve its reach, its pace and its strength.'), h('p', null, 'When you are ready, sound the horn. The host marches at nightfall, and the scouts will have told you which walls it wants.'), h('p', null, 'A broken wall is an open door. Repair crews mend stone through the night; by day you may pay to mend it at once.'), h('p', null, 'Mage Towers cast for themselves. Turn that off and you choose the moment. Every fifth night an ogre comes. When the keep falls, the siege is over.'), proseEl),
+      keysEl), h('div', { class: 'foot' }, item('Close the book', () => M.back())))), 'How to play');
+  for (const [t, rows] of KEYS) keysEl.append(h('section', null, h('h3', null, t), keyRows(rows)));
   // ---- chronicle
   const rows = {}, row = (k, label) => h('div', null, h('dt', null, label), (rows[k] = h('dd'))), epi = h('p', { class: 'sub' }), best = h('p', { class: 'best' });
   page('over', h('div', { class: 'veil deep' }, h('div', { class: 'vellum chronicle' }, h('h2', null, h('span', { class: 'cap' }, 'T'), 'he keep has fallen'), epi, h('dl', null, row('nights', 'Nights survived'), row('kills', 'Foes slain'), row('bosses', 'Ogres felled'), row('goldEarned', 'Gold earned'), row('built', 'Works raised')), best,
     h('div', { class: 'foot' }, button('sealb', 'Restart the siege', `${seal('shield')}<span><b>Raise it again</b><small>Restart from day one</small></span>`, () => { M.close(); game.state.restart(); }), item('Return to the title', () => { M.close(); game.state.toMenu(); })))), 'The keep has fallen');
 
+  const overExtra = h('div', { class: 'overextra' }); pages.over.querySelector('.best').after(overExtra);
   const M = {
-    pages, get active() { return active; },
-    open(name, opt = {}) { if (active === name) return; const from = active; if (from) { pages[from].classList.remove('on'); pages[from].inert = true; } else lastFocus = document.activeElement; back = opt.root ? null : from || back; if (!opt.root && !from) back = null; else if (!opt.root) back = from; active = name; const p = pages[name]; p.inert = false; p.classList.add('on'); prefs.quality = game.autoQuality ? 'auto' : game.quality.level; for (const s of syncs) s(); ui.onPage(name); requestAnimationFrame(() => { const f = p.querySelector('button'); if (f && active === name) f.focus({ preventScroll: true }); }); },
-    close() { if (!active) return; pages[active].classList.remove('on'); pages[active].inert = true; active = null; back = null; if (lastFocus && lastFocus !== document.body && lastFocus.isConnected && lastFocus.blur) lastFocus.blur(); game.canvas.focus({ preventScroll: true }); ui.onPage(null); },
-    back() { if (back) { const b = back; back = null; const cur = active; pages[cur].classList.remove('on'); pages[cur].inert = true; active = null; M.open(b, { root: true }); } else if (active !== 'title' && active !== 'over') M.close(); },
+    pages, get active() { return active; }, get backTo() { return back; }, overExtra,
+    // the title's red seal: straight into the siege, or first through a chosen page (hero selection). The page calls M.begin(true) when the player has decided
+    begin(done = false) { if (gate && !done) return M.open(gate); M.close(); game.state.startGame(); },
+    setGate(name) { gate = name; },
+    // register a page: el fills the screen (class 'veil' centres its child). opts {label, onOpen(), onClose()}
+    add(name, el, label, opts = {}) { page(name, el, label); hooks[name] = opts; return el; },
+    addTitleItem(label, fn, sub) { extra.append(item(label, fn, sub)); }, item,
+    // guide: a paragraph list under its own heading, and a block of keys
+    addGuide(title, prose = [], rows = null) { if (prose.length) proseEl.append(h('h3', null, title), ...prose.map((p) => h('p', null, p))); if (rows) keysEl.append(h('section', null, h('h3', null, title), keyRows(rows))); },
+    open(name, opt = {}) { if (active === name) return; const from = active; if (from) { pages[from].classList.remove('on'); pages[from].inert = true; hooks[from]?.onClose?.(); } else lastFocus = document.activeElement; back = opt.root ? null : from || back; if (!opt.root && !from) back = null; else if (!opt.root) back = from; active = name; const p = pages[name]; p.inert = false; p.classList.add('on'); prefs.quality = game.autoQuality ? 'auto' : game.quality.level; for (const s of syncs) s(); hooks[name]?.onOpen?.(); ui.onPage(name); requestAnimationFrame(() => { const f = p.querySelector('button'); if (f && active === name) f.focus({ preventScroll: true }); }); },
+    close() { if (!active) return; const was = active; pages[active].classList.remove('on'); pages[active].inert = true; active = null; hooks[was]?.onClose?.(); back = null; if (lastFocus && lastFocus !== document.body && lastFocus.isConnected && lastFocus.blur) lastFocus.blur(); game.canvas.focus({ preventScroll: true }); ui.onPage(null); },
+    back() { if (back) { const b = back; back = null; const cur = active; pages[cur].classList.remove('on'); pages[cur].inert = true; active = null; hooks[cur]?.onClose?.(); M.open(b, { root: true }); } else if (active !== 'title' && active !== 'over') M.close(); },
     fillChronicle() { const s = game.economy.stats; for (const k in rows) txt(rows[k], num(s[k])); const n = s.nights; txt(epi, n === 0 ? 'It did not see a single dawn.' : n === 1 ? 'It saw one dawn, and not the next.' : `It stood for ${num(n)} nights. On the next, the stones gave way.`); const rec = Math.max(prefs.best || 0, n), fresh = n > (prefs.best || 0); prefs.best = rec; ui.savePrefs(); txt(best, n && fresh ? 'Your longest siege yet.' : rec ? `Your longest siege: ${rec} ${rec === 1 ? 'night' : 'nights'}.` : ''); },
-    trap(e) { const f = [...pages[active].querySelectorAll('button,input')].filter((q) => q.offsetParent); if (!f.length) return; const i = f.indexOf(document.activeElement); if (e.shiftKey ? i <= 0 : i === f.length - 1 || i < 0) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); } },
+    trap(e) { const f = [...pages[active].querySelectorAll('button,input,[tabindex="0"]')].filter((q) => q.offsetParent); if (!f.length) return; const i = f.indexOf(document.activeElement); if (e.shiftKey ? i <= 0 : i === f.length - 1 || i < 0) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); } },
     arrows(d) { const f = [...pages[active].querySelectorAll('.mitem,.sealb')].filter((q) => q.offsetParent), i = f.indexOf(document.activeElement); if (i >= 0) f[(i + d + f.length) % f.length].focus(); },
   };
   void icon; return M;

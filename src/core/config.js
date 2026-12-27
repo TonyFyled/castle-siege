@@ -89,6 +89,10 @@ export const HUMAN_SCALE = 1.22;         // soldiers are drawn slightly larger t
 export const HP = { wall: 900, gate: 1400, keep: 3000 };
 
 export const START_GOLD = 650;
+export const killReward = (gold, wave) => Math.max(1, Math.round(gold * (1 + 0.01 * Math.max(0, wave - 1))));
+export const waveBonus = (wave) => 120 + 20 * wave;
+export const bossBonus = (wave) => 120 + 12 * wave;
+export const heldBonus = (wave) => 30 + 6 * wave;            // no breach, keep untouched
 
 // Enemy base stats. speed m/s. armor = fraction of physical damage ignored.
 export const ENEMIES = {
@@ -157,4 +161,4 @@ export const SPELLS = {
   meteor:    { name: 'Meteor Strike',   key: 'R', cooldown: 26, damage: 320, radius: 10, delay: 2.2, targeted: true, desc: 'Calls down a burning star.' },
 };
 export const REPAIR_COST_PER_HP = 0.10;  // instant daytime repair by gold
-export const LIMITS = { enemies: 130, particles: 6000, projectiles: 160 };
+export const LIMITS = { enemies: 130, particles: 6000, projectiles: 240, soldiers: 48 };

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { SHARED } from '@core/shared.js';
 import { EV } from '@core/events.js';
 import { bakeHeightField } from './common.js';
-import { Particles } from './particles.js';
+import { Particles, K } from './particles.js';
 import { Ribbons } from './ribbons.js';
 import { Flames } from './flames.js';
 import { GroundFx, G } from './ground.js';
@@ -30,6 +30,9 @@ export async function createFx(game) {
   const warned = new Set(), warn = (what, n) => { if (!warned.has(what + n)) { warned.add(what + n); console.warn(`fx: unknown ${what} "${n}"`); } };
   const H = E.NOOP, EMPTY = Object.freeze({}), V = new THREE.Vector3(); const bad = (p) => !p || !isFinite(p.x) || !isFinite(p.y) || !isFinite(p.z);
   const fx = {
+    // building blocks for effects other systems define (see docs/expansion/CONTRACTS.md §6)
+    kit: { K, G, q: ps.q, ps, ribbons, flames, shields, lights, ground, debris, ...E.blocks },
+    define(name, fn) { E.S[name] = (p, o) => fn(p, o, fx.kit); }, defineAttach(name, fn) { E.A[name] = (ref, o) => fn(ref, o, fx.kit); }, has: (name) => !!(E.S[name] || E.A[name]),
     sys, layers, debugFx: E, heightBakeMs: ms, water,
     spawn(name, pos, opts) { const f = E.S[name]; if (!f) { warn('effect', name); return H; } if (bad(pos)) return H; return f(pos, opts || EMPTY) || H; },
     attach(kind, ref, opts) { const f = E.A[kind]; if (!f) { warn('attachment', kind); return H; } if (bad(ref)) return H; return E.handle(f(ref, Object.assign({}, opts))); },

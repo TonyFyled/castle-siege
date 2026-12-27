@@ -1,7 +1,7 @@
 import { CASTLE_UPGRADES, STRUCTURES } from '@core/config.js';
 import { EV } from '@core/events.js';
 import { clamp } from '@core/utils.js';
-import { killReward } from '../economy.js';
+import { killReward } from '@core/config.js';
 import { h, txt, cls, sty, attr, num, button } from './dom.js';
 import { icon, foeIcon } from './icons.js';
 import { stageName } from './hud.js';
@@ -16,7 +16,7 @@ const STATE = { idle: 'Waiting', forming: 'Forming ranks', approaching: 'Advanci
 const SIDE = { 'front-left': 'South-west wall', 'front-right': 'South-east wall', left: 'West wall', right: 'East wall', 'back-left': 'North-west wall', 'back-right': 'North-east wall', back: 'North wall' };
 export const nameOf = (e) => (e.kind === 'wall' ? SIDE[e.def.side] || 'Curtain wall' : e.kind === 'gate' ? 'Main gate' : e.kind === 'keep' ? 'The Keep' : e.name || e.def.name);
 const TRACK_ICON = { range: 'range', rate: 'rate', damage: 'damage', cooldown: 'cooldown', power: 'power', speed: 'speed' };
-export const fmt = (type, k, v) => (type === 'cannon' && k === 'rate' ? `${(1 / v).toFixed(1)} s` : k === 'rate' ? `${v.toFixed(2)}/s` : k === 'cooldown' ? `${Math.round(v * 100)}%` : k === 'power' ? `×${v}` : k === 'range' ? `${v} m` : k === 'speed' ? `${v}/s` : v);
+export const fmt = (type, k, v) => (type === 'cannon' && k === 'rate' ? `${(1 / v).toFixed(1)} s` : k === 'rate' ? `${v.toFixed(2)}/s` : k === 'cooldown' ? `${Math.round(v * 100)}%` : k === 'power' ? `×${+v.toFixed(2)}` : k === 'range' ? `${Math.round(v)} m` : k === 'speed' ? `${+v.toFixed(1)}/s` : Math.round(v * 10) / 10);
 const pips = (l, n = 3) => `<span class="pips">${Array.from({ length: n }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span>`;
 const coin = icon('gold', 'coin');
 
@@ -33,8 +33,10 @@ export function createPanel(game, root, ui) {
   function repairRow(t) { const b = button('wide repairb', 'Repair', `${icon('repair')}<span></span>`, () => { if (eco.repair(t)) update(); }), s = b.querySelector('span'); live.push(() => { const c = eco.repairCost(t), day = game.state.building; txt(s, !c ? 'In good repair' : day ? `Repair now for ${c} gold` : 'Repairs for coin resume at dawn'); cls(b, 'off', !c || !day); cls(b, 'poor', !!c && day && !eco.canAfford(c)); attr(b, 'aria-disabled', !c || !day); }); return b; }
   const castleTrack = (k, ic) => { const U = CASTLE_UPGRADES[k], L = () => game.defense.upgrades[k] || 0, show = (v) => (k === 'oil' ? (v ? `${v} dmg` : 'None') : `×${v}`); return track(ic, U.name, L, () => show(U.values[L()]), () => (L() < 3 ? show(U.values[L() + 1]) : null), () => eco.castleCost(k), () => eco.buyCastle(k), U.desc); };
   const crewTrack = (c, i) => { const T = STRUCTURES.repair.tracks.speed; return track('repair', `Crew ${i + 1}`, () => c.levels.speed, () => fmt('repair', 'speed', T.values[c.levels.speed]), () => (c.levels.speed < 3 ? fmt('repair', 'speed', T.values[c.levels.speed + 1]) : null), () => eco.upgradeCost(c, 'speed'), () => eco.upgrade(c, 'speed')); };
+  // what research, relics and weather do to this tower's numbers right now
+  const eff = (s, k) => { const v = s.def.tracks[k].values[s.levels[k]]; return v ? game.defense.stat(s, k) / v : 1; };
   function head(ic, title, sub) { return h('header', null, h('span', { class: 'crest', html: ic }), h('div', null, h('h3', null, title), sub ? h('p', null, sub) : null), button('x', 'Close', icon('close'), () => (cur === 'castle' ? P.close() : game.build.select(null)))); }
-  let armed = 0;
+  let armed = 0; const kinds = {};
   function sellRow(s) { const b = button('wide sellb', 'Sell', `${icon('sell')}<span></span>`, () => { if (armed > 0) { armed = 0; eco.sell(s); } else { armed = 2.6; update(); } }), t = b.querySelector('span'); live.push(() => { const v = eco.sellValue(s); txt(t, armed > 0 ? `Click again to sell for ${v}` : `Sell for ${v} gold`); cls(b, 'armed', armed > 0); }); return b; }
   function build(e) {
     live = []; armed = 0; el.replaceChildren(); if (!e) { el.classList.remove('on'); return; } const D = game.defense; const body = [];
@@ -44,20 +46,26 @@ export function createPanel(game, root, ui) {
       const crews = D.crews; body.push(h('h4', { class: 'sect' }, crews.length ? 'Repair crews' : 'No repair crews yet')); if (crews.length) crews.forEach((c, i) => body.push(crewTrack(c, i))); else body.push(h('p', { class: 'note' }, 'Hire masons from the shelf below, or press 5. They mend walls by night as well as by day.'));
     } else if (e.kind === 'tower') {
       const T = e.def.tracks; body.push(head(icon(e.type), e.def.name, e.def.desc), health(e), facts([['Kills', () => num(e.kills || 0)], ['Worth', () => `${num(eco.invested(e))} gold`]]));
-      for (const k in T) body.push(track(TRACK_ICON[k], T[k].label, () => e.levels[k], () => fmt(e.type, k, T[k].values[e.levels[k]]), () => (e.levels[k] < 3 ? fmt(e.type, k, T[k].values[e.levels[k] + 1]) : null), () => eco.upgradeCost(e, k), () => eco.upgrade(e, k)));
+      for (const k in T) body.push(track(TRACK_ICON[k], T[k].label, () => e.levels[k], () => fmt(e.type, k, T[k].values[e.levels[k]] * eff(e, k)), () => (e.levels[k] < 3 ? fmt(e.type, k, T[k].values[e.levels[k] + 1] * eff(e, k)) : null), () => eco.upgradeCost(e, k), () => eco.upgrade(e, k)));
       const r = repairRow(e); live.push(() => cls(r, 'hide', e.maxHp - e.hp < 1)); body.push(r, sellRow(e));
     } else if (e.kind === 'trap') body.push(head(icon('spikes'), e.def.name, e.def.desc), health(e, 'Stakes'), facts([['Wounds', () => `${e.def.contactDamage} a step`], ['Blows left', () => num(e.uses ?? e.usesLeft ?? Math.ceil((e.hp / e.maxHp) * e.def.uses))]]), sellRow(e));
     else if (e.kind === 'wall') body.push(head(icon('wall'), nameOf(e), `Section ${e.index + 1} of ${game.world.walls.length}`), health(e), facts([['State', () => stageName(e)]]), repairRow(e), castleTrack('walls', 'wall'));
     else if (e.kind === 'gate') body.push(head(icon('gate'), 'Main gate', 'Oak, iron, and the weakest stretch of the wall'), health(e), facts([['State', () => stageName(e)]]), repairRow(e), castleTrack('gate', 'gate'), castleTrack('oil', 'oil'));
     else if (e.kind === 'keep') body.push(head(icon('keep'), 'The Keep', 'If it falls, the siege is lost'), health(e), repairRow(e), button('wide', 'Open the castle ledger', `${icon('castle')}<span>Open the castle ledger</span>`, () => P.toggleCastle()));
     else if (e.kind === 'worker') { const c = e.crew || e, i = Math.max(0, D.crews.indexOf(c)); body.push(head(icon('repair'), `Repair crew ${i + 1}`, STRUCTURES.repair.desc)); if (c.levels) body.push(crewTrack(c, i)); }
-    else body.push(head(foeIcon(e.type), nameOf(e), FOE_NOTE[e.type] || ''), health(e, 'Life'), facts([['Now', () => (e.state === 'idle' && !e.alive ? 'Slain' : STATE[e.state] || 'Advancing')], ['Armour', () => (e.armor > 0.01 ? `${Math.round(e.armor * 100)}%` : 'None')], ['Bounty', () => num(killReward(e.def.gold, game.waves.wave))]]));
+    else if (kinds[e.kind]) body.push(...kinds[e.kind](e, kit));
+    else if (e.team !== 'attacker') { el.classList.remove('on'); return; }
+    else body.push(head(foeIcon(e.type), nameOf(e), e.def.note || FOE_NOTE[e.type] || ''), health(e, 'Life'), facts([['Now', () => (e.state === 'idle' && !e.alive ? 'Slain' : STATE[e.state] || 'Advancing')], ['Armour', () => (e.armor > 0.01 ? `${Math.round(e.armor * 100)}%` : 'None')], ['Bounty', () => num(killReward(e.def.gold, game.waves.wave))]]), ...(kinds.foe ? kinds.foe(e, kit) : []));
     el.append(...body); cls(el, 'foe', e !== 'castle' && e.team === 'attacker'); el.classList.add('on'); update();
   }
   function update() { for (const f of live) f(); }
+  // helpers handed to entity panels of other systems; live(fn) registers a refresh that runs about seven times a second
+  const kit = { head, health, facts, track, buyBtn, live: (f) => live.push(f), refresh: () => update() };
   const P = {
-    el, get castleOpen() { return cur === 'castle'; },
-    show(e) { if (cur === e) return; cur = e; build(e); }, close() { if (cur === 'castle') P.show(null); },
+    el, kit,
+    // addKind('hero', (entity, kit) => [elements]); 'foe' appends to the panel of an enemy
+    addKind(kind, fn) { kinds[kind] = fn; }, get castleOpen() { return cur === 'castle'; },
+    show(e) { if (cur === e) return; cur = e; if (e) ui.claimLeft('ledger', () => { if (cur === 'castle') P.show(null); else if (cur) game.build.select(null); }); build(e); }, close() { if (cur === 'castle') P.show(null); },
     toggleCastle() { if (cur === 'castle') return P.close(); if (!game.state.playing) return; game.build.select(null); P.show('castle'); },
     update(rdt) { if (!cur) return; if (armed > 0) armed -= rdt; if ((tick -= rdt) > 0) return; tick = 0.15; update(); }, reset() { cur = null; build(null); }, rebuild() { if (cur) build(cur); },
   };

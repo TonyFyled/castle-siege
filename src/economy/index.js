@@ -1,6 +1,6 @@
 import { createState } from './state.js';
 import { createLedger } from './economy.js';
-import { createWaves } from './waves.js';
+import { createWaves } from '@factions/index.js';
 import { createBuild } from './build.js';
 import { createUI } from './ui.js';
 export async function createEconomy(game) {

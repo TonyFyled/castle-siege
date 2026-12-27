@@ -129,7 +129,7 @@ export function createEffects(game, sys) {
     burning: (r, o) => emitter(burnStep, r, o, o.duration || Infinity),
     frozen: (r, o) => emitter(frozenStep, r, o, o.duration || Infinity),
   };
-  return { S, A, update, clear, handle, emitters, NOOP, blocks: { sparks, embers, smokePuffs, dustPuffs, glow, light, heatPuff, groundAdd, puff, N, columnStep, emitter }, setCam(v) { cam = v; } };
+  return { S, A, update, clear, handle, emitters, NOOP, blocks: { sparks, embers, smokePuffs, dustPuffs, ringDust, fireball, dirt, glow, light, heatPuff, groundAdd, puff, emit: () => ps.emit(), N, columnStep, emitter, every, lodRate, alongPath, headGlow, withColor, gy }, setCam(v) { cam = v; } };
 }
 export function createLights(game) {
   const L = []; for (let i = 0; i < 4; i++) { const l = new THREE.PointLight(0xffaa55, 0, 30, 1.8); l.position.set(0, -500, 0); game.scene.add(l); L.push({ l, t: 1, dur: 1, I: 0, range: 30 }); }

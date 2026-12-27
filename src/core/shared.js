@@ -16,6 +16,12 @@ export const SHARED = {
   uFogDensity: { value: 0.0016 },
   uFogHeight:  { value: 0.028 },                               // exponential height falloff
   uWet:        { value: 0.0 },                                 // dampness 0..1 (night dew)
+  uSnow:       { value: 0.0 },                                 // 0..1 snow lying on up-facing surfaces (blizzard)
+  uRain:       { value: 0.0 },                                 // 0..1 rain falling: ripples, streaks, splashes
+  uStorm:      { value: 0.0 },                                 // 0..1 heavy cloud cover, dulls the key light
+  uBlood:      { value: 0.0 },                                 // 0..1 Blood Moon
+  uArcane:     { value: 0.0 },                                 // 0..1 Arcane Storm
+  uEclipse:    { value: 0.0 },                                 // 0..1 Solar Eclipse
   uNoiseTex:   { value: null },                                // baked tileable noise, see bake.js
   uCellTex:    { value: null },
 };
@@ -59,7 +65,7 @@ mat2  rot2(float a){ float c=cos(a),s=sin(a); return mat2(c,-s,s,c); }
 export const GLSL_SHARED = /* glsl */`
 #ifndef CS_SHARED
 #define CS_SHARED
-uniform float uTime, uNight, uFogDensity, uFogHeight, uWet;
+uniform float uTime, uNight, uFogDensity, uFogHeight, uWet, uSnow, uRain, uStorm, uBlood, uArcane, uEclipse;
 uniform vec3 uWind, uSunDir, uSunColor, uAmbSky, uAmbGround, uFogColor, uFogSun;
 uniform sampler2D uNoiseTex, uCellTex;
 #endif

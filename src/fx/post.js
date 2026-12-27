@@ -47,13 +47,14 @@ export function createPost(game, layers) {
     void main(){ vec3 c=S(vec2(0.))*4.; c+=S(vec2(1.))+S(vec2(-1.))+S(vec2(1.,-1.))+S(vec2(-1.,1.)); gl_FragColor=vec4(c/8.,1.); }`);
   const bloomUp = mat({ tSrc: { value: null }, uPx: { value: new THREE.Vector2() }, uK: { value: 1 } }, `uniform sampler2D tSrc; uniform vec2 uPx; uniform float uK; vec3 S(float x,float y){ return textureLod(tSrc,vUv+vec2(x,y)*uPx,0.).rgb; } void main(){ vec3 c=S(-2.,0.)+S(2.,0.)+S(0.,-2.)+S(0.,2.)+2.*(S(1.,1.)+S(-1.,1.)+S(1.,-1.)+S(-1.,-1.)); gl_FragColor=vec4(c/12.*uK,1.); }`, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
   // ---- final ----------------------------------------------------------------
-  const F = { tSrc: { value: null }, tBloom: { value: null }, tHeat: { value: null }, tDepth: depth, uBloom: { value: 0.0 }, uHeat: { value: 0 }, uExposure: { value: 1 }, uNight: SHARED.uNight, uRT: { value: 0 }, uPulse: { value: 0 }, uBars: { value: 0 }, uFade: { value: 0 }, uAspect: { value: 1 }, uSun: { value: new THREE.Vector4(0, 0, 0, 0) }, uSunCol: SHARED.uFogSun, uChill: { value: 0 }, uLDR: { value: 0 } };
+  const F = { tSrc: { value: null }, tBloom: { value: null }, tHeat: { value: null }, tDepth: depth, uBloom: { value: 0.0 }, uHeat: { value: 0 }, uExposure: { value: 1 }, uNight: SHARED.uNight, uRT: { value: 0 }, uPulse: { value: 0 }, uBars: { value: 0 }, uFade: { value: 0 }, uAspect: { value: 1 }, uSun: { value: new THREE.Vector4(0, 0, 0, 0) }, uSunCol: SHARED.uFogSun, uChill: { value: 0 }, uLDR: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uMood: { value: new THREE.Vector4(1, 1, 1, 0) } };
   const finalMat = mat(F, /* glsl */`
     ${GLSL_NOISE}
-    uniform sampler2D tSrc,tBloom,tHeat; uniform highp sampler2D tDepth; uniform float uBloom,uHeat,uExposure,uNight,uRT,uPulse,uBars,uFade,uAspect,uLDR; uniform vec4 uSun; uniform vec3 uSunCol;
+    uniform sampler2D tSrc,tBloom,tHeat; uniform highp sampler2D tDepth; uniform float uBloom,uHeat,uExposure,uNight,uRT,uPulse,uBars,uFade,uAspect,uLDR; uniform vec4 uSun; uniform vec3 uSunCol,uTint; uniform vec4 uMood; // mood: saturation, contrast, vignette, shimmer
     vec3 aces(vec3 c){ const mat3 A=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777),B=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602); c=A*(c/.6); c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081); return clamp(B*c,0.,1.); }
     vec3 toSRGB(vec3 c){ return mix(pow(c,vec3(.41666))*1.055-.055,c*12.92,vec3(lessThanEqual(c,vec3(.0031308)))); }
     void main(){ vec2 uv=vUv; if(uHeat>0.){ vec2 h=textureLod(tHeat,uv,0.).xy; uv+=clamp(h,-1.,1.)*vec2(.0085/uAspect,.0085); uv=clamp(uv,vec2(.0005),vec2(.9995)); }
+      if(uMood.w>0.){ float dz=smoothstep(.985,.9995,textureLod(tDepth,uv,0.).x); uv+=(vec2(sin(uv.y*90.+uRT*5.3)+sin(uv.y*37.-uRT*3.1),sin(uv.x*70.+uRT*4.1))*.5)*uMood.w*.0016*(.25+dz); uv=clamp(uv,vec2(.0005),vec2(.9995)); }
       vec3 c=textureLod(tSrc,uv,0.).rgb;
       if(uSun.z>0.){ vec2 d=(uSun.xy-uv); float s=0.,j=hash21(gl_FragCoord.xy+fract(uRT)*61.); for(int i=0;i<12;i++){ float f=(float(i)+j)/12.; s+=step(.99999,textureLod(tDepth,uv+d*f*.85,0.).x)*(1.-f*.55); } float r=length(d*vec2(uAspect,1.)); c+=uSunCol*(s/12.)*uSun.z*exp(-r*2.3); }
       c+=textureLod(tBloom,uv,0.).rgb*uBloom;
@@ -62,8 +63,8 @@ export function createPost(game, layers) {
       c*=mix(vec3(1.02,1.0,.97),vec3(.95,1.,1.08),uNight*(1.-smoothstep(.15,1.2,c.r)));
       vec3 t=aces(c); float l=dot(t,vec3(.2126,.7152,.0722)); 
       vec3 sh=mix(vec3(-.010,.004,.012),vec3(-.010,-.002,.020),uNight),hi=mix(vec3(.030,.010,-.024),vec3(.022,.004,-.016),uNight); t+=sh*(1.-smoothstep(0.,.35,l))*smoothstep(0.,.05,l+.02)+hi*smoothstep(.25,.95,l)*(1.-l*.6);
-      t=mix(vec3(l),t,mix(1.07,1.02,uNight)); t=max(t,0.);
-      vec2 q=(vUv-.5)*vec2(mix(1.,uAspect,.35),1.); float vg=1.-smoothstep(.34,1.02,length(q)*1.22)*mix(.36,.46,uNight); t*=vg;
+      t=mix(vec3(l),t,mix(1.07,1.02,uNight)*uMood.x); t=(t-.18)*uMood.y+.18; t=max(t*uTint,0.);
+      vec2 q=(vUv-.5)*vec2(mix(1.,uAspect,.35),1.); float vg=1.-smoothstep(.34,1.02,length(q)*1.22)*min(.9,mix(.36,.46,uNight)*uMood.z); t*=vg;
       if(uPulse>0.){ float e=smoothstep(.22,.85,length(q)*1.25); t=mix(t,vec3(.42,.035,.015)*(.35+l),e*uPulse*.75); }
       vec3 o=toSRGB(t); float g=hash21(gl_FragCoord.xy+vec2(fract(uRT*7.13)*317.,fract(uRT*3.71)*191.))+hash21(gl_FragCoord.yx+vec2(fract(uRT*5.31)*211.,17.))-1.; o+=g*mix(.011,.016,uNight)*(1.-.55*dot(o,vec3(.333)))+0.;
       if(uBars>0.){ float b=uBars*.115; o*=smoothstep(b-.0015,b+.0015,vUv.y)*smoothstep(b-.0015,b+.0015,1.-vUv.y); }
@@ -93,6 +94,11 @@ export function createPost(game, layers) {
   const _sun = new THREE.Vector3(), _sz = new THREE.Vector2();
   function anyVisible(s) { for (const o of s.children) if (o.visible) return true; return false; }
 
+  const moods = new Map(); let moodExp = 1;
+  function stepMoods(dt) {
+    const T = F.uTint.value.set(1, 1, 1), M = F.uMood.value.set(1, 1, 1, 0); moodExp = 1; if (!moods.size) return;
+    for (const [id, e] of moods) { e.k = e.to > e.k ? Math.min(1, e.k + dt * e.v) : Math.max(0, e.k - dt * e.v); if (e.k <= 0 && !e.to) { moods.delete(id); continue; } const k = e.k * e.k * (3 - 2 * e.k), m = e.m, f = (v) => 1 + (v - 1) * k; T.x *= f(m.tint[0]); T.y *= f(m.tint[1]); T.z *= f(m.tint[2]); M.x *= f(m.sat); M.y *= f(m.contrast); M.z *= f(m.vignette); M.w += m.shimmer * k; moodExp *= f(m.exposure); }
+  }
   const post = {
     exposure: 1, bloomStrength: 0.085, aoStrength: 0.8, letterbox: 0, fade: 0, pulse: 0, enabled: true, get active() { return ok; }, targets: () => ({ hdr, comp, smokeRT, heatRT, aoRT, bloom }),
     render() {
@@ -112,15 +118,17 @@ export function createPost(game, layers) {
         F.tBloom.value = bloom[0].texture; F.uBloom.value = post.bloomStrength;
       } else F.uBloom.value = 0;
       _sun.copy(SHARED.uSunDir.value).multiplyScalar(1000).add(camera.position).project(camera); const on = _sun.z < 1 && _sun.z > -1 && Math.abs(_sun.x) < 1.5 && Math.abs(_sun.y) < 1.5; F.uSun.value.set(_sun.x * 0.5 + 0.5, _sun.y * 0.5 + 0.5, on ? 0.34 * clamp((1.5 - Math.max(Math.abs(_sun.x), Math.abs(_sun.y))) * 2) * (1 - 0.8 * SHARED.uNight.value) : 0, 0);
-      F.tSrc.value = comp.texture; F.uExposure.value = post.exposure; F.uRT.value = game.realTime % 97; F.uPulse.value = post.pulse; F.uBars.value = post.letterbox; F.uFade.value = post.fade; F.uAspect.value = W / H; F.uLDR.value = ldr ? 1 : 0;
+      F.tSrc.value = comp.texture; F.uExposure.value = post.exposure * moodExp; F.uRT.value = game.realTime % 97; F.uPulse.value = post.pulse; F.uBars.value = post.letterbox; F.uFade.value = post.fade; F.uAspect.value = W / H; F.uLDR.value = ldr ? 1 : 0;
       if (ldr) { pass(finalMat, ldr); fxaaMat.uniforms.tSrc.value = ldr.texture; fxaaMat.uniforms.uPx.value.set(1 / W, 1 / H); pass(fxaaMat, null); } else pass(finalMat, null);
       R.autoClear = ac; R.setRenderTarget(hdr); if (warm < 2 && ++warm === 2) layers.warmed();
     },
-    update(dt, realDt) { post.pulse = post.pulse > 0.004 ? damp(post.pulse, 0, 2.2, realDt) : 0; },
+    // moods: how a blood moon, an eclipse or a burning host colours the picture. post.mood('bloodMoon', { tint:[1.12,.86,.84], sat:.9, contrast:1.06, vignette:1.3, shimmer:0, exposure:.95 }, 4); post.mood('bloodMoon', null, 3)
+    mood(id, m, fade = 2) { let e = moods.get(id); if (!m) { if (e) { e.to = 0; e.v = 1 / Math.max(0.01, fade); } return; } if (!e) moods.set(id, (e = { k: 0 })); e.m = { tint: [1, 1, 1], sat: 1, contrast: 1, vignette: 1, shimmer: 0, exposure: 1, ...m }; e.to = 1; e.v = 1 / Math.max(0.01, fade); },
+    update(dt, realDt) { stepMoods(realDt); post.pulse = post.pulse > 0.004 ? damp(post.pulse, 0, 2.2, realDt) : 0; },
     onResize() { const s = R.getDrawingBufferSize(_sz); if (hdr && s.x === W && s.y === H && hdr.samples === (game.quality.msaa || 0) && !!aoRT === !!game.quality.ao && !!heatRT === !!game.quality.heat) return; build(); },
     onQuality() { dispose(); ok = false; },
     postInit() { game.bus.on(EV.KEEP_DAMAGED, () => { post.pulse = Math.min(0.75, post.pulse + 0.22); }); game.bus.on(EV.KEEP_DESTROYED, () => { post.pulse = 1; }); },
-    reset() { post.pulse = 0; post.fade = 0; },
+    reset() { post.pulse = 0; post.fade = 0; moods.clear(); stepMoods(0); },
     flushCompile() { for (const l of [layers.ground, layers.smoke, layers.glow, layers.heat]) R.compile(l, camera); },
   };
   return post;

@@ -134,12 +134,16 @@ function padLoop(T, notes, formants, uni) {
 function impulse(sr, sec = 2.3) { const n = (sr * sec) | 0, ch = [new Float32Array(n), new Float32Array(n)]; for (let c = 0; c < 2; c++) { const d = ch[c]; let lp = 0; for (let i = 0; i < n; i++) { const t = i / sr, k = 0.55 * Math.exp(-t * 1.6) + 0.06; lp += (nz() - lp) * k; d[i] = lp * Math.exp(-t * 3.1) * Math.min(1, t / 0.02) * 0.7; } for (let r = 0; r < 9; r++) d[((0.011 + 0.075 * R()) * sr) | 0] += (R() < 0.5 ? -1 : 1) * 0.5 * (1 - r / 12); } return ch; }
 // deterministic sample for (name, variant): "pluck<Hz>" is a lute string
 function make(name, v) { setSeed(name.length * 131 + name.charCodeAt(0) * 17 + name.charCodeAt(name.length - 1) * 7 + v * 977); return name.startsWith('pluck') ? pluck(+name.slice(5), 3.4, { bright: 0.5, damp: 0.9965, pos: 0.23 }) : L[name] ? L[name]() : S[name](); }
-return { SR, setSeed, pluck, impulse, ONESHOTS: S, LOOPS: L, make };
+// recipes registered by other systems (audio.define). A recipe gets this toolkit and returns samples; it must not touch anything outside itself: it also runs in a worker.
+const kitOut = { SR, TAU, buf, R, rr, nz, filt, mix, burst, swell, tone, modes, voice, pluck, crackles, stones, rumble, brass, sat, finish, finishLoop, loopify, padLoop, METAL, WOOD };
+function define(name, fn, loop) { (loop ? L : S)[name] = () => fn(kitOut); }
+return { SR, setSeed, pluck, impulse, ONESHOTS: S, LOOPS: L, make, define };
 }
-const kit = synthKit(); export const { SR, setSeed, pluck, impulse, ONESHOTS, LOOPS, make } = kit;
-export function startWorker(onSample, onFail) {
+const kit = synthKit(); export const { SR, setSeed, pluck, impulse, ONESHOTS, LOOPS, make, define } = kit;
+export function startWorker(onSample, onFail, recipes = []) {
   try {
-    const src = `const kit=(${synthKit.toString()})();onmessage=(e)=>{for(const [n,v] of e.data){let d=null;try{d=kit.make(n,v);}catch(x){}postMessage([n,v,d],d?[d.buffer]:[]);}};`, url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' })), w = new Worker(url);
+    const own = recipes.map(([n, fn, loop]) => `kit.define(${JSON.stringify(n)},(${fn.toString()}),${!!loop});`).join('');
+    const src = `const kit=(${synthKit.toString()})();${own}onmessage=(e)=>{for(const [n,v] of e.data){let d=null;try{d=kit.make(n,v);}catch(x){}postMessage([n,v,d],d?[d.buffer]:[]);}};`, url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' })), w = new Worker(url);
     w.onmessage = (e) => onSample(e.data[0], e.data[1], e.data[2]); w.onerror = (e) => { if (e.preventDefault) e.preventDefault(); onFail(); }; return w;
   } catch { onFail(); return null; }
 }

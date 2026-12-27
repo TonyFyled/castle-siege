@@ -3,6 +3,12 @@ import { EventBus, EV } from './events.js';
 import { SHARED } from './shared.js';
 import { bakeSharedTextures } from './bake.js';
 import { clamp } from './utils.js';
+import { Mods } from './mods.js';
+import { Defenders } from './defenders.js';
+import { Input } from './input.js';
+import { Auras } from './auras.js';
+import { Jobs } from './jobs.js';
+import { Paths } from './paths.js';
 // ============================================================================
 // GAME — central object. Owns renderer, scene, camera object, clock, bus and THE ONLY update loop.
 // Managers are attached by main.js: world, enemies, damage, projectiles, defense, state, economy, waves, build, ui, fx, audio, cameraCtl, post
@@ -31,7 +37,7 @@ export class Game {
     this.camera = new THREE.PerspectiveCamera(46, 1, 0.4, 4200); this.camera.position.set(78, 62, 108); this.camera.lookAt(0, 10, 18);
     this.width = 1; this.height = 1; this.resScale = 1;       // resScale = adaptive resolution 0.6..1, always 1 unless quality is on Auto
     this.time = 0; this.realTime = 0; this.acc = 0; this.paused = false; this.speed = 1; this.timeScale = 1;   // speed: player choice 1/2/3; timeScale: cinematic slow-mo
-    this.managers = []; this.frameMs = 16; this.cpuMs = 0; this.frames = 0; this._ft = []; this.stats = {};
+    this.managers = []; this.input = new Input(this); this.attach('mods', new Mods(this)); this.attach('defenders', new Defenders(this)); this.attach('auras', new Auras(this)); this.attach('jobs', new Jobs(this)); this.attach('paths', new Paths(this)); this.frameMs = 16; this.cpuMs = 0; this.frames = 0; this._ft = []; this.stats = {};
     this.lang = 'en';
     bakeSharedTextures(r);
     this._raf = this._raf.bind(this);
@@ -76,7 +82,7 @@ export class Game {
     if (Math.abs(s - this.resScale) > 0.001) { this.resScale = s; this.resize(); }
   }
   // Full restart without a page refresh
-  reset() { this.acc = 0; this.timeScale = 1; this.paused = false; for (const m of this.managers) if (m.reset) m.reset(); this.bus.emit(EV.RESET, {}); }
+  reset() { this.acc = 0; this.timeScale = 1; this.paused = false; this.input.reset(); for (const m of this.managers) if (m.reset) m.reset(); this.bus.emit(EV.RESET, {}); }
 }
 function localStorageGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
 function localStorageSet(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } }

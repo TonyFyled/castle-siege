@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SHARED, GLSL_NOISE, GLSL_SHARED, GLSL_ATMOS } from './shared.js';
+import { WEATHER_SURFACE } from '@world/weatherSurface.js';
 // ============================================================================
 // SURFACE MATERIAL FRAMEWORK — custom GLSL surfaces with real PBR lighting.
 // Builds on MeshStandardMaterial (so sun shadows, point lights, IBL, instancing and tone mapping all work) and lets a stack of GLSL
@@ -73,7 +74,8 @@ function patchVertex(shader, layers, forDepth) {
     }`);
   shader.vertexShader = v;
 }
-export function createSurfaceMaterial({ name = 'surface', base = {}, layers = [], defines = {} }) {
+// weather:false = never collects snow or rain (things that glow, burn or live indoors)
+export function createSurfaceMaterial({ name = 'surface', base = {}, layers = [], defines = {}, weather = true }) {
   layers = layers.filter(Boolean);
   const mat = new THREE.MeshStandardMaterial(Object.assign({ color: 0xffffff, roughness: 0.9, metalness: 0 }, base));
   mat.name = name; mat.fog = false;
@@ -90,6 +92,7 @@ export function createSurfaceMaterial({ name = 'surface', base = {}, layers = []
       Surface s; s.P=vWPos; s.O=vOPos; s.ON=vONrm; s.uv=vSUv; s.V=normalize(cameraPosition-vWPos); s.dist=distance(cameraPosition,vWPos);
       s.Ng=normalize(inverseTransformDirection(normal,viewMatrix)); s.normal=s.Ng; s.albedo=diffuseColor.rgb; s.alpha=diffuseColor.a; s.roughness=roughnessFactor; s.metalness=metalnessFactor; s.emissive=totalEmissiveRadiance; s.ao=1.;
       ${layers.map((l) => (l.fragment ? `{\n${l.fragment}\n}` : '')).join('\n')}
+      ${weather ? WEATHER_SURFACE : ''}
       diffuseColor=vec4(max(s.albedo,0.),s.alpha); roughnessFactor=clamp(s.roughness,.045,1.); metalnessFactor=clamp(s.metalness,0.,1.); totalEmissiveRadiance=s.emissive; gSurfAO=clamp(s.ao,0.,1.);
       normal=normalize((viewMatrix*vec4(s.normal,0.)).xyz);
     `);

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { STRUCTURES, SPELLS } from '@core/config.js';
 import { EV } from '@core/events.js';
-import { killReward } from '../economy.js';
+import { killReward } from '@core/config.js';
 import { h, txt, html, cls, button, num } from './dom.js';
 import { icon, foeIcon } from './icons.js';
 import { nameOf } from './panel.js';
@@ -27,16 +27,21 @@ export function createMarkers(game, root, ui) {
   }
   // ---- gold floats
   const floats = Array.from({ length: FLOATS }, () => { const el = h('div', { class: 'goldfloat' }); layer.append(el); return { el, t: 0, p: new THREE.Vector3() }; }); let fi = 0, fgap = 0, laneT = 0;
+  // ---- combat words: "Weak", "Resists", damage of a hero's blow ... a fixed pool, oldest reused first
+  const WORDS = 26, words = Array.from({ length: WORDS }, () => { const el = h('div', { class: 'cword' }); layer.append(el); return { el, t: 0, dur: 1, p: new THREE.Vector3() }; }); let wi = 0, wgap = 0; const told = new WeakMap();
+  function word(p, text, tone = '', dur = 0.9) { const w = words[wi++ % WORDS]; w.p.copy(p); w.p.x += (Math.random() - 0.5) * 0.7; w.t = w.dur = dur; txt(w.el, text); w.el.className = 'cword on ' + tone; w.el.style.opacity = '1'; }
   const { bus } = game;
-  bus.on(EV.ENEMY_KILLED, ({ enemy }) => { if (fgap > 0 && !enemy.boss) return; if (game.waves.isPurged(enemy) || !game.state.playing) return; fgap = 0.07; const f = floats[fi++ % FLOATS]; f.p.copy(enemy.position); f.p.y += enemy.height; f.t = 1.1; txt(f.el, `+${num(killReward(enemy.def.gold, game.waves.wave))}`); f.el.classList.add('on'); });
+  bus.on(EV.DAMAGE, ({ target: t, mult: m, cls: c }) => { if (!m || t.team !== 'attacker' || (m > 0.8 && m < 1.2) || wgap > 0 || !t.alive) return; const now = game.time; if (now - (told.get(t) ?? -9) < 1.4 || t.position.distanceToSquared(game.camera.position) > 12000) return; told.set(t, now); wgap = 0.09; v.copy(t.position); v.y += (t.height || 2) + 0.5; word(v.clone(), m > 1 ? 'Weak' : m <= 0.05 ? 'Immune' : 'Resists', (m > 1 ? 'weak ' : 'resist ') + (c || '')); });
+  bus.on(EV.ENEMY_KILLED, ({ enemy }) => { if (fgap > 0 && !enemy.boss) return; if (game.waves.isPurged(enemy) || !game.state.playing) return; fgap = 0.07; const f = floats[fi++ % FLOATS]; f.p.copy(enemy.position); f.p.y += enemy.height; f.t = 1.1; txt(f.el, `+${num(Math.max(1, killReward(enemy.def.gold, game.waves.wave) * game.mods.mul('gold.kill') * game.mods.mul('gold.gain')))}`); f.el.classList.add('on'); });
   bus.on(EV.DAMAGE, ({ target: t, amount }) => { const k = t.kind; if (k !== 'wall' && k !== 'gate' && k !== 'keep') return; const s = (soak.get(t) || 0) + amount; soak.set(t, s); if (s < t.maxHp * 0.035) return; soak.set(t, 0); const now = game.realTime; if (now - (last.get(t) ?? -99) < 11) return; last.set(t, now); alarm(t, k === 'keep' ? 'The keep is struck' : `${nameOf(t)} attacked`, k === 'keep'); });
   bus.on(EV.WALL_BREACH, ({ wall }) => { alarm(wall, `${nameOf(wall)} breached`, true); ui.toast(`The ${nameOf(wall).toLowerCase()} is breached.`, 'danger'); }); bus.on(EV.GATE_BREACH, ({ gate }) => { alarm(gate, 'The gate is down', true); ui.toast('The gate is down. They are in the courtyard.', 'danger'); });
   bus.on(EV.WALL_REPAIRED, ({ wall }) => ui.toast(`The ${nameOf(wall).toLowerCase()} stands again.`, 'info')); bus.on(EV.GATE_REPAIRED, () => ui.toast('The gate is hung again.', 'info'));
   const O = {
+    word,
     setLanes(on, wave) { const p = on ? game.waves.preview(Math.max(1, wave)) : null; for (const id in pennants) { const q = pennants[id], l = p && p.lanes.find((x) => x.id === id); q.on = !!l; cls(q.el, 'on', q.on); if (l) html(q.el, `<b>${l.name}</b><span>${l.types.map((t) => `<i>${foeIcon(t.type)}${t.count}</i>`).join('')}</span>`); } },
     update(rdt) {
-      const B = game.build, type = B.placing, aim = B.targeting, show = (type || aim) && B.hasPoint && B.cursor.inside; cls(plate, 'on', show); fgap -= rdt;
-      if (show) { const d = type ? STRUCTURES[type] : SPELLS[aim]; txt(gName, d.name); txt(gCost, type ? d.cost : ''); txt(gWhy, type && !B.valid ? B.reason : ''); cls(gWhy, 'on', type && !B.valid); html(gKeys, type ? PLACE_KEYS : AIM_KEYS); const w = plate.offsetWidth, x = B.cursor.x + 30 + w > W() - 10 ? B.cursor.x - w - 30 : B.cursor.x + 30; place(plate, x, Math.max(80, Math.min(H() - 190, B.cursor.y + 18))); }
+      const B = game.build, type = B.placing, aim = B.targeting, show = (type || aim) && B.hasPoint && B.cursor.inside; cls(plate, 'on', show); fgap -= rdt; wgap -= rdt; for (const w of words) { if (w.t <= 0) continue; w.t -= rdt; if (w.t <= 0) { w.el.className = 'cword'; continue; } w.p.y += rdt * 1.5; if (project(w.p)) { place(w.el, (v.x * 0.5 + 0.5) * W(), (-v.y * 0.5 + 0.5) * H()); w.el.style.opacity = Math.min(1, (w.t / w.dur) * 2.2).toFixed(2); } else w.el.style.opacity = '0'; }
+      if (show) { const d = type ? STRUCTURES[type] : SPELLS[aim]; txt(gName, d.name); txt(gCost, type ? game.economy.structCost(type) : ''); txt(gWhy, type && !B.valid ? B.reason : ''); cls(gWhy, 'on', type && !B.valid); html(gKeys, type ? PLACE_KEYS : AIM_KEYS); const w = plate.offsetWidth, x = B.cursor.x + 30 + w > W() - 10 ? B.cursor.x - w - 30 : B.cursor.x + 30; place(plate, x, Math.max(80, Math.min(H() - 190, B.cursor.y + 18))); }
       if (B.lanesShown && B.overlays) {
         const pick = (laneT -= rdt) <= 0; if (pick) laneT = 0.25;
         for (const id in pennants) {
@@ -52,7 +57,7 @@ export function createMarkers(game, root, ui) {
       }
       for (const f of floats) { if (f.t <= 0) continue; f.t -= rdt; if (f.t <= 0) { f.el.classList.remove('on'); continue; } f.p.y += rdt * 2.4; if (project(f.p)) { place(f.el, (v.x * 0.5 + 0.5) * W(), (-v.y * 0.5 + 0.5) * H()); f.el.style.opacity = Math.min(1, f.t * 2).toFixed(2); } }
     },
-    reset() { for (const a of alarms) { a.target = null; a.t = 0; a.el.classList.remove('on'); } for (const f of floats) { f.t = 0; f.el.classList.remove('on'); } last.clear(); soak.clear(); O.setLanes(false); },
+    reset() { for (const w of words) { w.t = 0; w.el.className = 'cword'; } for (const a of alarms) { a.target = null; a.t = 0; a.el.classList.remove('on'); } for (const f of floats) { f.t = 0; f.el.classList.remove('on'); } last.clear(); soak.clear(); O.setLanes(false); },
   };
   return O;
 }

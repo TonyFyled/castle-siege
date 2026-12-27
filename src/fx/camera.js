@@ -19,7 +19,7 @@ export function createCamera(game, getPost) {
   const keys = Object.create(null); let drag = null, mx = 0, my = 0, hasMouse = false, trauma = 0, shakeT = 0, selected = null, inspected = null, saved = null;
   let shot = null, shotT = 0, shotN = 0, seqT = 0; const seqA = new THREE.Vector3(), seqB = new THREE.Vector3(), track = new THREE.Vector3(), trackV = new THREE.Vector3();
   let special = null;                                          // {kind:'boss'|'fall'|'collapse', t, ...}: temporary director overriding the mode
-  let bars = 0;
+  let bars = 0, rig = null;                                    // rig: another system drives the camera (direct hero control)
   const typing = (e) => { const t = e.target; return !!(t && t.nodeType === 1 && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)); };
   const phase = () => game.state?.phase, inMenu = () => phase() === 'menu', over = () => phase() === 'gameover';
   const groundY = (x, z) => Math.max(world().heightAt(x, z), WORLD.waterLevel);   // the river surface counts as ground: the camera never dips below it
@@ -51,11 +51,11 @@ export function createCamera(game, getPost) {
   function groundUnderMouse(out) { if (!hasMouse) return null; _nd.set((mx / canvas.clientWidth) * 2 - 1, 1 - (my / canvas.clientHeight) * 2); _ray.setFromCamera(_nd, camera); const hit = world().raycastGround(_ray.ray, out); return hit && Math.hypot(out.x, out.z) < WORLD.playRadius * 1.3 ? out : null; }
 
   // ---------------------------------------------------------------- input
-  const userInput = () => { if (special && special.kind === 'boss') { endSpecial(); return true; } return false; };
+  const userInput = () => { if (special && (special.kind === 'boss' || (special.kind === 'custom' && special.skippable !== false && special.t > 0.5))) { endSpecial(); return true; } return false; };
   function takeControl() { if (ctl.mode === 'cinematic' && !inMenu() && !over()) ctl.setMode('strategic'); }
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('pointerdown', (e) => {
-    if (ctl.free) return; if (userInput()) return; if (inMenu()) return;
+    if (ctl.free) return; if (userInput()) return; if (rig || inMenu()) return;
     if (e.button === 2 || e.button === 1) { e.preventDefault(); takeControl(); drag = { b: e.button, pan: e.button === 1 || e.shiftKey, x: e.clientX, y: e.clientY, id: e.pointerId, moved: 0 }; try { canvas.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ } }
   });
   canvas.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
@@ -69,14 +69,14 @@ export function createCamera(game, getPost) {
   const endDrag = (e) => { if (drag && (!e || e.pointerId === undefined || e.pointerId === drag.id)) drag = null; };
   addEventListener('pointerup', endDrag); addEventListener('pointercancel', endDrag); addEventListener('blur', () => { drag = null; for (const k in keys) keys[k] = 0; }); document.addEventListener('visibilitychange', () => { drag = null; for (const k in keys) keys[k] = 0; });
   canvas.addEventListener('wheel', (e) => {
-    if (ctl.free || e.defaultPrevented) return; e.preventDefault(); if (userInput() || inMenu()) return; takeControl();
+    if (ctl.free || e.defaultPrevented) return; e.preventDefault(); if (userInput() || rig || inMenu()) return; takeControl();
     const px = e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? 400 : 1), f = Math.exp(clamp(px, -400, 400) * 0.00125), lo = ctl.mode === 'inspect' ? 6 : 13, nd = clamp(dDist * f, lo, 215), k = nd / dDist; if (Math.abs(k - 1) < 1e-4) { if (ctl.mode === 'inspect' && f > 1) leaveInspect(); return; }
     if (ctl.mode === 'strategic') { const g = groundUnderMouse(_v); if (g) { const w = k < 1 ? 1 : 0.55; dT.x += (g.x - dT.x) * (1 - k) * w; dT.z += (g.z - dT.z) * (1 - k) * w; clampTarget(dT); } }
     dDist = nd; ease = 1; if (ctl.mode === 'inspect' && dDist > 70) leaveInspect();
   }, { passive: false });
   const MOVE = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyZ', 'KeyX']);
   addEventListener('keydown', (e) => {
-    if (ctl.free || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return; if (e.code !== 'Escape' && userInput()) { e.preventDefault(); if (!MOVE.has(e.code)) return; }
+    if (ctl.free || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return; if (e.code !== 'Escape' && userInput()) { e.preventDefault(); if (!MOVE.has(e.code)) return; } if (rig) return;
     if (MOVE.has(e.code)) { if (inMenu() || over()) return; if (e.code.startsWith('Arrow')) e.preventDefault(); keys[e.code] = 1; takeControl(); return; }
     if (e.repeat) return;
     if (e.code === 'Space') { if (inMenu() || over() || game.paused) return; e.preventDefault(); if (document.activeElement && document.activeElement !== document.body && document.activeElement !== canvas) document.activeElement.blur(); ctl.setMode(ctl.mode === 'cinematic' ? 'strategic' : 'cinematic'); }
@@ -111,7 +111,7 @@ export function createCamera(game, getPost) {
   function safe(P) { const f = floorAt(P.x, P.z); if (P.y < f) P.y = f; }
 
   function startSpecial(s) { special = s; s.t = 0; s.view = saveView(); s.pos0 = pos.clone(); s.look0 = look.clone(); s.bars = 1; if (s.slow) { game.timeScale = s.slow; s.slowed = true; } }
-  function endSpecial() { const s = special; if (!s) return; special = null; if (s.slowed) game.timeScale = 1; if (s.kind === 'boss') { restoreView(s.view); s.t = 0; back = { t: 0, p: pos.clone(), l: look.clone() }; } }
+  function endSpecial() { const s = special; if (!s) return; special = null; if (s.slowed) game.timeScale = 1; if (s.kind === 'custom' && s.onEnd) s.onEnd(); if (s.kind === 'boss' || s.kind === 'custom') { restoreView(s.view); s.t = 0; back = { t: 0, p: pos.clone(), l: look.clone() }; } }
   let back = null;                                             // blend from a cinematic pose to the player's exact previous view
 
   function shakeOffset(P, L, rdt) {
@@ -121,26 +121,33 @@ export function createCamera(game, getPost) {
   }
 
   const ctl = {
-    mode: 'strategic', free: false, shakeScale: 1, target, _roll: 0, get intro() { return !!special && special.kind === 'boss'; }, get yaw() { return yaw; }, get dist() { return dist; }, get selected() { return selected; },
+    mode: 'strategic', free: false, shakeScale: 1, target, _roll: 0, get intro() { return !!special && (special.kind === 'boss' || special.kind === 'custom'); }, get rig() { return rig; },
+    // hand the camera to another system. r.run(rdt, pos, look) writes the pose every frame and may return a field of view; mode becomes 'rig'
+    takeover(r, dur = 0.8) { if (!r || ctl.free || over() || inMenu()) return false; if (special) endSpecial(); if (ctl.mode === 'cinematic') ctl.setMode('strategic'); leaveInspect(true); if (!rig) saved = saveView(); back = { t: 0, p: pos.clone(), l: look.clone(), dur }; rig = r; drag = null; for (const k in keys) keys[k] = 0; mode('rig'); return true; },
+    // back to the commander's view: where it was, or centred on `at`
+    release(at = null, dur = 0.9) { if (!rig) return; rig = null; const s = saved; saved = null; mode('strategic'); if (s) restoreView(s); if (at) { dT.set(at.x, 0, at.z); clampTarget(dT); } snap(); back = { t: 0, p: pos.clone(), l: look.clone(), dur }; },
+    // a short film: { dur, run(t, pos, look, rdt) writes the pose, slow (time scale), bars 0..1, fov, skippable = true, onEnd }. Returns false when the player is busy (placing, aiming, dragging), another film runs, or a rig drives (unless force)
+    play(o) { if (ctl.free || !o || special || over() || inMenu() || (!o.force && (rig || ctl.mode === 'cinematic' || game.build?.placing || game.build?.targeting || drag))) return false; startSpecial({ ...o, kind: 'custom' }); return true; },
+    stop() { if (special && special.kind === 'custom') endSpecial(); }, get yaw() { return yaw; }, get dist() { return dist; }, get selected() { return selected; },
     setMode(m) {
-      if (!['strategic', 'inspect', 'cinematic'].includes(m) || m === ctl.mode) return; if (special && special.kind === 'boss') endSpecial();
+      if (!['strategic', 'inspect', 'cinematic'].includes(m) || m === ctl.mode || rig) return; if (special && special.kind === 'boss') endSpecial();
       if (m === 'cinematic') { saved = saveView(); shot = null; mode('cinematic'); nextShot(); return; }
       if (m === 'inspect') { if (selected) ctl.inspect(selected); return; }
       const was = ctl.mode, s = saved; saved = null; inspected = null; mode('strategic'); if (was === 'cinematic' && s) { restoreView(s); back = { t: 0, p: pos.clone(), l: look.clone() }; snap(); } else dPitch = Math.max(dPitch, 0.2);
     },
-    focus(p, d) { if (ctl.mode === 'cinematic') ctl.setMode('strategic'); leaveInspect(); dT.set(p.x, 0, p.z); clampTarget(dT); if (d) dDist = clamp(d, 13, 215); dPitch = clamp(dPitch, 0.3, 1.1); ease = 0; },
+    focus(p, d) { if (rig) return; if (ctl.mode === 'cinematic') ctl.setMode('strategic'); leaveInspect(); dT.set(p.x, 0, p.z); clampTarget(dT); if (d) dDist = clamp(d, 13, 215); dPitch = clamp(dPitch, 0.3, 1.1); ease = 0; },
     inspect(e) {
-      if (!e || !e.position) return; if (ctl.mode === 'cinematic') ctl.setMode('strategic'); if (ctl.mode !== 'inspect') saved = saveView(); inspected = e; const h = e.height || 3, r = e.kind === 'wall' ? 6 : e.radius || 2; dDist = clamp(h * 1.55 + r * 2.4 + 3, 9, 62); dPitch = 0.36;
+      if (!e || !e.position || rig) return; if (ctl.mode === 'cinematic') ctl.setMode('strategic'); if (ctl.mode !== 'inspect') saved = saveView(); inspected = e; const h = e.height || 3, r = e.kind === 'wall' ? 6 : e.radius || 2; dDist = clamp(h * 1.55 + r * 2.4 + 3, 9, 62); dPitch = 0.36;
       // approach from outside for walls and the gate, otherwise from the current side
       if (e.kind === 'wall') dYaw = yaw + angleDelta(yaw, e.def.yaw + 0.35); else if (e.kind === 'gate') dYaw = yaw + angleDelta(yaw, 0.3);
       ease = 0; mode('inspect');
     },
     shake(amount = 0.3, p) { if (!(amount > 0)) return; let k = amount; if (p && isFinite(p.x)) k *= clamp(1.15 - Math.hypot(p.x - look.x, p.z - look.z) / 150 - Math.max(0, dist - 60) / 400, 0, 1); trauma = Math.min(1, Math.max(trauma, k * 0.9) + k * 0.18); },
-    bossIntro(e) { if (ctl.free || !e || special || ctl.mode === 'cinematic' || game.build?.placing || game.build?.targeting || drag || over() || inMenu()) return; startSpecial({ kind: 'boss', e, dur: 4.3, slow: 0.4, a: Math.atan2(e.position.x - 0, e.position.z) + Math.PI + 0.5 }); },
+    bossIntro(e) { if (ctl.free || !e || e.intro === false || special || rig || ctl.mode === 'cinematic' || game.build?.placing || game.build?.targeting || drag || over() || inMenu()) return; startSpecial({ kind: 'boss', e, dur: 4.3, slow: 0.4, a: Math.atan2(e.position.x - 0, e.position.z) + Math.PI + 0.5 }); },
     wallCollapse(w) { const p = w?.position; if (!p) return; if (ctl.mode === 'cinematic' && !special && !ctl.free) { const n = w.def?.normal || { x: 0, z: 1 }; startSpecial({ kind: 'collapse', dur: 5, slow: 0.45, p: p.clone(), n }); } else ctl.shake(0.6, p); },
-    keepFall() { if (ctl.free || (special && special.kind === 'fall')) return; if (special) endSpecial(); back = null; startSpecial({ kind: 'fall', dur: 1e9, slow: 0, a: Math.atan2(pos.x, pos.z) }); game.timeScale = 0.35; special.slowed = true; },
+    keepFall() { if (ctl.free || (special && special.kind === 'fall')) return; if (special) endSpecial(); if (rig) ctl.release(); back = null; startSpecial({ kind: 'fall', dur: 1e9, slow: 0, a: Math.atan2(pos.x, pos.z) }); game.timeScale = 0.35; special.slowed = true; },
     home(instant = false) { dT.set(HOME.x, 0, HOME.z); dYaw = yaw + angleDelta(yaw, HYAW); dPitch = HPIT; dDist = HD; ease = 0; if (instant) { dYaw = HYAW; snap(); ty = HOME.y; target.y = ty; } },
-    reset() { if (special && special.slowed) game.timeScale = 1; special = null; back = null; saved = null; inspected = null; selected = null; trauma = 0; shot = null; vel.set(0, 0); for (const k in keys) keys[k] = 0; drag = null; bars = 0; mode('strategic'); ctl.home(true); const p = getPost(); if (p) { p.letterbox = 0; p.fade = 0; } },
+    reset() { if (special && special.slowed) game.timeScale = 1; special = null; rig = null; back = null; saved = null; inspected = null; selected = null; trauma = 0; shot = null; vel.set(0, 0); for (const k in keys) keys[k] = 0; drag = null; bars = 0; mode('strategic'); ctl.home(true); const p = getPost(); if (p) { p.letterbox = 0; p.fade = 0; } },
     postInit() {
       const b = game.bus; b.on(EV.SELECT, (d) => { selected = d && d.entity ? d.entity : null; }); b.on(EV.BOSS_SPAWN, (d) => ctl.bossIntro(d.enemy)); b.on(EV.WALL_BREACH, (d) => ctl.wallCollapse(d.wall)); b.on(EV.GATE_BREACH, (d) => ctl.shake(0.6, d.gate.position)); b.on(EV.WALL_STAGE, (d) => { if (d.stage > d.prev && d.stage < 3) ctl.shake(0.2, d.wall.position); }); b.on(EV.KEEP_DESTROYED, () => ctl.shake(1));
       b.on(EV.STATE, (d) => { if (d.to === 'gameover') ctl.keepFall(); else if (d.from === 'menu' && d.to !== 'menu') { back = { t: 0, p: pos.clone(), l: look.clone(), dur: 2.6 }; dYaw = HYAW; ctl.home(true); } else if (d.to === 'menu') { menuA = Math.atan2(pos.x, pos.z); } });
@@ -148,11 +155,12 @@ export function createCamera(game, getPost) {
     update(dt, rdt) {
       if (ctl.free) { look.copy(camera.position).add(camera.getWorldDirection(_v).multiplyScalar(40)); target.copy(look); return; } rdt = Math.min(rdt, 0.1); const post = getPost(); ctl._roll = 0; let wantBars = 0; dFov = 46;
       if (special) {
-        const s = special; s.t += rdt; wantBars = s.kind === 'collapse' ? 0.6 : 1;
-        if (s.kind === 'boss') { runBoss(s); safe(pos); if (s.t >= s.dur) endSpecial(); } else if (s.kind === 'collapse') { const k = s.t * 0.05; pos.set(s.p.x + s.n.x * (24 - s.t) + s.n.z * (10 + s.t * 1.5), PLATEAU_Y + 6 + s.t * 0.6, s.p.z + s.n.z * (24 - s.t) - s.n.x * (10 + s.t * 1.5)); safe(pos); look.set(s.p.x, PLATEAU_Y + 4.5 + k, s.p.z); if (s.t >= s.dur) { endSpecial(); nextShot(); } }
+        const s = special; s.t += rdt; wantBars = s.kind === 'collapse' ? 0.6 : s.kind === 'custom' ? s.bars ?? 0.8 : 1;
+        if (s.kind === 'boss') { runBoss(s); safe(pos); if (s.t >= s.dur) endSpecial(); } else if (s.kind === 'custom') { seqA.copy(pos); seqB.copy(look); s.run(s.t, seqA, seqB, rdt); if (s.fov) dFov = s.fov; const k = easeInOut(clamp(s.t / (s.blend ?? 0.9))); pos.lerpVectors(s.pos0, seqA, k); look.lerpVectors(s.look0, seqB, k); safe(pos); if (s.t >= s.dur) endSpecial(); } else if (s.kind === 'collapse') { const k = s.t * 0.05; pos.set(s.p.x + s.n.x * (24 - s.t) + s.n.z * (10 + s.t * 1.5), PLATEAU_Y + 6 + s.t * 0.6, s.p.z + s.n.z * (24 - s.t) - s.n.x * (10 + s.t * 1.5)); safe(pos); look.set(s.p.x, PLATEAU_Y + 4.5 + k, s.p.z); if (s.t >= s.dur) { endSpecial(); nextShot(); } }
         else { if (s.t > 5 && s.slowed) { s.slowed = false; game.timeScale = 1; } const a = s.a + 0.35 * easeInOut(clamp(s.t / 9)) + s.t * 0.035, r = 46 + 8 * Math.sin(s.t * 0.06); seqA.set(Math.sin(a) * r, PLATEAU_Y + 13 + s.t * 0.25 * clamp(1 - s.t / 60), KEEP.z + Math.cos(a) * r); safe(seqA); seqB.set(0, PLATEAU_Y + 13, KEEP.z); const k = easeInOut(clamp(s.t / 3.2)); pos.lerpVectors(s.pos0, seqA, k); look.lerpVectors(s.look0, seqB, k); }
       } else if (inMenu() && ctl.mode !== 'cinematic') { menuA += rdt * 0.028; const r = 92 + 10 * Math.sin(menuA * 0.7); seqA.set(Math.sin(menuA) * r, PLATEAU_Y + 20 + 6 * Math.sin(menuA * 1.3 + 1), Math.cos(menuA) * r); safe(seqA); pos.copy(seqA); look.set(0, PLATEAU_Y + 9, 0); }
       else if (ctl.mode === 'cinematic') { if (!shot || shotT > shot.def.dur) { nextShot(); } shotT += rdt; seqA.copy(pos); shot.def.run(shot, shotT, pos, look, rdt); safe(pos); if (post) post.fade = Math.max(0, 1 - shotT / 0.45) * 0.9; wantBars = 0.55; dFov = 42; }
+      else if (rig) { const f = rig.run(rdt, pos, look); if (f > 0) dFov = f; if (!Number.isFinite(pos.x + pos.y + pos.z)) pos.copy(camera.position); target.copy(look); }
       else manual(rdt);
       if (post) { if (ctl.mode !== 'cinematic' && !special) post.fade = post.fade > 0.01 ? damp(post.fade, 0, 6, rdt) : 0; bars = damp(bars, wantBars, 3.5, rdt); if (bars < 0.004 && !wantBars) bars = 0; post.letterbox = bars; }
       if (back) { back.t += rdt; const k = easeInOut(clamp(back.t / (back.dur || 1.0))); _v2.lerpVectors(back.p, pos, k); _v3.lerpVectors(back.l, look, k); if (k >= 1) back = null; else { safe(_v2); seqA.copy(pos); seqB.copy(look); apply(_v2, _v3, rdt); return; } }

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { SHARED } from '@core/shared.js';
 import { WORLD } from '@core/config.js';
 import { EV } from '@core/events.js';
-import { ONESHOTS, LOOPS, SR, make, impulse, startWorker } from './synth.js';
+import { ONESHOTS, LOOPS, SR, make, define, impulse, startWorker } from './synth.js';
 import { createMusic } from './music.js';
 // ============================================================================
 // AUDIO ENGINE. Samples come from synth.js; this file owns the mixer, voices, positional audio, ambience and the AudioContext lifetime.
@@ -33,7 +33,9 @@ export function createAudio(game, cameraCtl) {
   // same code runs here, one sample every few frames and on demand.
   let worker = null;
   function buffer(name, v = 0) { const a = bufs[name] || (bufs[name] = []); if (a[v]) return a[v]; const r = raw[name] || (raw[name] = []), d = r[v] || make(name, v), b = ctx.createBuffer(1, d.length, SR); b.copyToChannel(d, 0); r[v] = null; return (a[v] = b); }
-  const have = (name, v = 0) => !!(bufs[name]?.[v] || raw[name]?.[v]) || !worker;
+  const have = (name, v = 0) => !!(bufs[name]?.[v] || raw[name]?.[v]) || !(custom.has(name) ? extra : worker);
+  // sounds other systems bring along: recipes collected while the managers are created, synthesised together in a second worker
+  const custom = new Set(), recipes = []; let extra = null;
   // order matters: what the player hears first is prepared first
   for (const n of ['uiClick', 'uiHover', 'wind', 'pluck146.83', 'pluck220', 'pluck293.66', 'pluck440', 'fire', 'build', 'coin', 'drumLow', 'bow', 'arrowHit', 'warHorn', 'drumMid', 'drumRim', 'death', 'sword', 'cannon', 'explosion', 'stoneHit', 'bird', 'river', 'drone', 'choir', 'army', 'crickets', 'bell']) queue.push([n, 0]);
   for (const o of [ONESHOTS, LOOPS]) for (const n in o) if (!queue.some((e) => e[0] === n)) queue.push([n, 0]); for (let v = 1; v < 6; v++) for (const n in D) if (v < D[n][2]) queue.push([n, v]);
@@ -105,6 +107,8 @@ export function createAudio(game, cameraCtl) {
   const music = createMusic({ game, have, emit: (n, v, when, pitch = 1) => N && emit(n, null, v, pitch, N.music, N.wetMus, when), ctx: () => ctx, nodes: () => N, buffer, loop: mkLoop, voices });
   let synT = 0;
   const audio = {
+    // audio.define('boneHorn', (k) => { const d = k.buf(2); …; return k.finish(d, 0.9); }, { gain, gap, variants, ref, reverb, pitch, loop })  — call it while your manager is created
+    define(name, fn, { gain = 0.6, gap = 0.1, variants = 1, ref = 30, reverb = 0.15, pitch = 0.04, loop = false } = {}) { define(name, fn, loop); custom.add(name); recipes.push([name, fn, loop]); D[name] = [gain, gap, variants, ref, reverb, pitch]; if (!audio.names.includes(name)) audio.names.push(name); for (let v = 0; v < variants; v++) queue.push([name, v]); },
     muted: false, volumes: { master: 0.9, music: 0.8, effects: 1, ambience: 0.9 }, names: Object.keys(D),
     play(name, pos, opts) {
       const d = D[name]; if (!d || !ONESHOTS[name]) { warn(name); return null; } if (!ctx || audio.muted || document.hidden) return null; if (pos && !(isFinite(pos.x) && isFinite(pos.y) && isFinite(pos.z))) return null;
@@ -117,12 +121,13 @@ export function createAudio(game, cameraCtl) {
     setMusicIntensity(v) { music.target = clamp(+v || 0); },
     update(dt, rdt) {
       if (!ctx) return; rdt = Math.min(rdt, 0.25); try {
-        if (queue.length && (synT -= rdt) <= 0) { synT = worker ? 0 : 0.07; for (let i = 0; i < queue.length; i++) { const [n, v] = queue[i]; if (bufs[n]?.[v]) { queue.splice(i--, 1); continue; } if (raw[n]?.[v] || !worker) { buffer(n, v); queue.splice(i, 1); break; } } }
+        if (queue.length && (synT -= rdt) <= 0) { synT = worker ? 0 : 0.07; for (let i = 0; i < queue.length; i++) { const [n, v] = queue[i]; if (bufs[n]?.[v]) { queue.splice(i--, 1); continue; } if (raw[n]?.[v] || !(custom.has(n) ? extra : worker)) { buffer(n, v); queue.splice(i, 1); break; } } }
         for (const l of loops) if (!l.s) startLoop(l);
         listener(); ambience(rdt); music.update(rdt);
       } catch (e) { warn('update (' + e.message + ')'); }
     },
     postInit() {
+      if (recipes.length) { let left = 0; const jobs = []; for (const [n] of recipes) for (let v = 0; v < D[n][2]; v++) { jobs.push([n, v]); left++; } extra = startWorker((n, v, d) => { if (d) (raw[n] || (raw[n] = []))[v] = d; else console.warn(`audio: recipe "${n}" failed`); if (--left <= 0 && extra) extra.terminate(); }, () => { extra = null; }, recipes); if (extra) extra.postMessage(jobs); }
       const go = () => audio.unlock(); for (const t of ['pointerdown', 'keydown', 'touchend']) addEventListener(t, go, { capture: true, passive: true });
       document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) { try { const p = ctx.suspend(); if (p && p.catch) p.catch(() => {}); } catch { /* offline context */ } } else resume(); }); music.postInit(EV);
     },

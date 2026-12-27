@@ -9,6 +9,8 @@ import { archerTower, cannonTower, mageTower, spikeBarrier, CANNON, MAGE } from 
 // ============================================================================
 export const SPELL_COLOR = { idle: [0.30, 0.42, 1.0], lightning: [0.52, 0.62, 1.35], frost: [0.22, 0.95, 1.25], meteor: [1.5, 0.42, 0.10] };
 const CAP = { archer: 20, cannon: 14, mage: 10, spikes: 32 }, BUILD = { archer: 1.7, cannon: 1.9, mage: 1.9, spikes: 0.9 }, MIN_RANGE = 11, DECK = 7.42, GUN_ARC = 0.13, GUN_SPEED = 62, ARROW_SPEED = 47;
+// which modifiers feed which stat
+const KEY = Object.fromEntries(['archer', 'cannon', 'mage', 'repair'].map((t) => [t, { damage: ['tower.damage', `tower.${t}.damage`], rate: ['tower.rate', `tower.${t}.rate`], range: ['tower.range', `tower.${t}.range`], cooldown: ['spell.cooldown'], power: ['spell.damage', 'tower.mage.damage'], speed: ['repair.speed'] }]));
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _lay = { yaw: 0, pitch: 0, T: 0 };
 
 export function createTowers(game, dmg, garrison) {
@@ -102,7 +104,8 @@ export function createTowers(game, dmg, garrison) {
 
   const T = {
     structures, rigs, toWorld, toLocal, muzzle,
-    stat: (s, track) => s.def.tracks[track].values[s.levels[track]],
+    // the single place a tower's numbers come from: its own level, then research, relics and the weather
+    stat: (s, track) => { let v = s.def.tracks[track].values[s.levels[track]]; const K = KEY[s.type]; if (K && K[track]) for (const k of K[track]) v *= game.mods.mul(k); if (track === 'rate') v *= game.auras.on(s, 'rate'); return v; },
     range: (s) => (s.def.tracks && s.def.tracks.range ? T.stat(s, 'range') : 0),
     canPlace(type, x, z) {
       const d = STRUCTURES[type]; if (!d.radius) return { ok: true }; const w = game.world.canBuildAt(x, z, type === 'spikes' ? 1.6 : d.radius); if (!w.ok && !(type === 'spikes' && /road|lane|path/i.test(w.reason || ''))) return w;
@@ -112,7 +115,7 @@ export function createTowers(game, dmg, garrison) {
     },
     place(type, pos, yaw = 0) {
       const d = STRUCTURES[type], y = game.world.heightAt(pos.x, pos.z), row = dmg.alloc(), seed = Math.random(), position = new THREE.Vector3(pos.x, y, pos.z), slot = rigs[type].alloc(position, yaw, row, seed); if (slot < 0) { dmg.free(row); return null; }
-      const s = { uid: nextId(), kind: d.category === 'trap' ? 'trap' : 'tower', type, team: 'defender', def: d, name: d.name, position, yaw, radius: d.radius, height: d.height, hp: d.hp, maxHp: d.hp, armor: 0, alive: true, levels: d.tracks ? Object.fromEntries(Object.keys(d.tracks).map((k) => [k, 0])) : {}, tracks: d.tracks ? Object.keys(d.tracks) : [], lv: [0, 0, 0], cd: 0.6, kills: 0, shots: 0, invested: d.cost, build: 0, slot, row, seed, scan: Math.random() * 0.3, target: null, targets: [], men: null, burn: null, dead: 0, sell: 0, lastHit: -99, uses: d.uses || 0, bt: 0 };
+      const s = { uid: nextId(), kind: d.category === 'trap' ? 'trap' : 'tower', type, team: 'defender', def: d, name: d.name, position, yaw, radius: d.radius, height: d.height, hp: T.maxHpOf(type), maxHp: T.maxHpOf(type), armor: 0, alive: true, levels: d.tracks ? Object.fromEntries(Object.keys(d.tracks).map((k) => [k, 0])) : {}, tracks: d.tracks ? Object.keys(d.tracks) : [], lv: [0, 0, 0], cd: 0.6, kills: 0, shots: 0, invested: d.cost, build: 0, slot, row, seed, scan: Math.random() * 0.3, target: null, targets: [], men: null, burn: null, dead: 0, sell: 0, lastHit: -99, uses: d.uses || 0, bt: 0 };
       if (type === 'archer' || type === 'cannon') { s.men = []; syncMen(s); } if (type === 'cannon') s.gun = { yaw: 0, pitch: 0.1, wantYaw: 0, wantPitch: 0.12, recoil: 0, vel: 0, fuse: 0 }; if (type === 'mage') s.mage = { cds: { lightning: 0, frost: 0, meteor: 0 }, charge: 0, wantCharge: 0, color: [...SPELL_COLOR.idle], want: SPELL_COLOR.idle, busy: 0 };
       s.onDamage = (a, src, info) => onDamage(s, a, src, info); s.onDeath = () => collapse(s); s.onHeal = () => { wound(s); dmg.shrink(s.row, 0.985); if (s.hp / s.maxHp >= 0.35) setBurning(s, false); }; s.aimPoint = (o) => o.set(position.x, position.y + (s.kind === 'trap' ? 0.8 : s.height * 0.55), position.z);
       rigs[type].state.setXYZW(slot, 0, 0, seed, 0); structures.push(s); game.audio.play('build', position, { volume: 0.8 }); game.fx.spawn('buildDust', position.clone(), { scale: d.radius / 2.5 }); bus.emit(EV.STRUCT_PLACED, { structure: s }); bus.emit(EV.NAV_DIRTY, {}); return s;
@@ -123,6 +126,9 @@ export function createTowers(game, dmg, garrison) {
       const f = s.hp / s.maxHp; void f; toWorld(s, 0, s.height * 0.6, 0, _v); game.fx.spawn('buildDust', _v.clone(), { scale: 1 }); game.fx.spawn('embers', _v.clone(), { scale: 1 }); bus.emit(EV.STRUCT_UPGRADED, { structure: s, track, level: s.levels[track] }); return true;
     },
     wound,
+    // base strength times the realm's modifiers, keeping the wounded fraction
+    maxHpOf: (type) => STRUCTURES[type].hp * game.mods.mul('structure.hp') * game.mods.mul(type === 'spikes' ? 'trap.hp' : 'tower.hp'),
+    refreshHp() { for (const s of structures) { const m = T.maxHpOf(s.type); if (Math.abs(m - s.maxHp) > 0.5) game.damage.setMaxHp(s, m); } },
     fixedUpdate(h) {
       for (let i = 0; i < structures.length; i++) { const s = structures[i];
         if (s.build < 1) { s.build = Math.min(1, s.build + h / BUILD[s.type]); s.bt -= h; if (s.bt <= 0) { s.bt = 0.3; toWorld(s, rand(-1.8, 1.8), s.height * s.build * 0.8, rand(-1.8, 1.8), _v); game.fx.spawn('dust', _v, { scale: 0.9 }); game.audio.play('hammer', _v, { volume: 0.35, pitch: rand(0.85, 1.2) }); } continue; }

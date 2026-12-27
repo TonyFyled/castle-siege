@@ -27,6 +27,7 @@ const molten = (uCrack) => ({ uniforms: { uCrackTex: { value: uCrack } }, fragme
   float cr=1.-smoothstep(.02,.16+.34*lead,c.r); float hair=1.-smoothstep(.0,.16+.2*lead,c.b); float hot=clamp(cr+hair*.45+lead*smoothstep(.35,.75,n.r)*.6,0.,1.5);
   s.albedo=vec3(.045,.032,.027)*(.5+n.b); s.roughness=.92; float fl=.8+.25*sin(uTime*21.+n.r*9.); vec3 heat=mix(vec3(1.25,.12,.01),vec3(2.4,1.0,.24),clamp(hot*hot,0.,1.)); s.emissive+=heat*hot*(1.3+2.1*lead)*fl;` });
 
+const KEYS = Object.fromEntries(['lightning', 'frost', 'meteor'].map((n) => [n, { cd: `spell.${n}.cooldown`, dmg: `spell.${n}.damage`, rad: `spell.${n}.radius` }]));
 export function createSpells(game, towers, damage, dmg) {
   const { fx, audio, bus } = game, structures = towers.structures, auto = { lightning: true, frost: true, meteor: true };
   const MAXI = 330, ice = new THREE.InstancedMesh(iceGeometry(), createSurfaceMaterial({ name: 'ice', base: { roughness: 0.1 }, layers: [ICE] }), MAXI); ice.count = 0; ice.visible = false; ice.frustumCulled = false; ice.castShadow = true; ice.receiveShadow = true; ice.name = 'ice'; game.scene.add(ice);
@@ -34,7 +35,7 @@ export function createSpells(game, towers, damage, dmg) {
   const rg = new THREE.IcosahedronGeometry(1, 4); displace(rg, (v) => { const n = (fbm2(v.x * 1.3 + 4, v.y * 1.3 + v.z, 4) + fbm2(v.z * 1.4 + 9, v.y * 1.2 - v.x, 4)) * 0.5; v.multiplyScalar(0.72 + n * 0.62); }); const rock = new THREE.InstancedMesh(rg, createSurfaceMaterial({ name: 'meteor', layers: [molten(dmg.uniforms.uCrackTex.value)] }), 4); rock.count = 0; rock.visible = false; rock.frustumCulled = false; rock.name = 'meteor'; game.scene.add(rock);
   const casts = [], waves = [], meteors = [], jumps = []; let darken = 0;
   const live = (e) => e && e.alive && !e.dead, ready = (s) => s.type === 'mage' && s.alive && s.build >= 1, crystal = (s, out) => out.set(s.position.x, s.position.y + MAGE.crystalY + 0.15, s.position.z), power = (s) => towers.stat(s, 'power') || 1, near = (x, z, r) => game.enemies.queryRadius(x, z, r, tmp) || tmp;
-  const cdOf = (s, n) => SPELLS[n].cooldown * (towers.stat(s, 'cooldown') || 1);
+  const cdOf = (s, n) => SPELLS[n].cooldown * (towers.stat(s, 'cooldown') || 1) * game.mods.mul(KEYS[n].cd), boost = (n) => game.mods.mul(KEYS[n].dmg), wide = (n) => SPELLS[n].radius * game.mods.mul('spell.radius') * game.mods.mul(KEYS[n].rad);
 
   function begin(s, name, point, target, manual) {
     const m = s.mage, c = { s, name, t: 0, dur: CHARGE[name], point: point ? new THREE.Vector3(point.x, game.world.heightAt(point.x, point.z), point.z) : null, target, manual, pos: crystal(s, new THREE.Vector3()), fx: [] }; m.busy = c; m.cds[name] = cdOf(s, name); m.want = SPELL_COLOR[name]; m.wantCharge = 1; casts.push(c);
@@ -55,7 +56,7 @@ export function createSpells(game, towers, damage, dmg) {
   }
   // ------------------------------------------------------------------------------------------------ chain lightning
   function lightning(c) {
-    const S = SPELLS.lightning, hit = []; let e = live(c.target) ? c.target : pickStrike(c.s, c.point); if (!e) return; let a = S.damage * power(c.s);
+    const S = SPELLS.lightning, hit = []; let e = live(c.target) ? c.target : pickStrike(c.s, c.point); if (!e) return; let a = S.damage * power(c.s) * boost('lightning');
     for (let i = 0; i < S.chains && e; i++) { hit.push(e); jumps.push({ t: i * 0.075, s: c.s, e, from: i === 0 ? c.pos : null, prev: i ? hit[i - 1] : null, a, i }); a *= 0.84; let best = null, bd = S.chainRange * S.chainRange; for (const o of near(e.position.x, e.position.z, S.chainRange)) { if (!live(o) || hit.includes(o)) continue; const d = o.position.distanceToSquared(e.position) * (o.kind === 'siege' || o.boss ? 0.5 : 1); if (d < bd) { bd = d; best = o; } } e = best; }
     fx.flash(c.pos, 0xa9ccff, 90, 34, 0.25); audio.play('lightning', c.pos, { volume: 1, pitch: rand(0.94, 1.06) }); game.cameraCtl?.shake?.(0.12, c.pos);
   }
@@ -67,9 +68,9 @@ export function createSpells(game, towers, damage, dmg) {
   }
   // ------------------------------------------------------------------------------------------------ frost nova
   function frost(c) {
-    const S = SPELLS.frost, p = c.point, R = S.radius; { const way = route(c.pos.clone(), p.clone()), path = way.length > 2 ? new THREE.CatmullRomCurve3(way, false, 'centripetal').getSpacedPoints(16) : way; fx.beam(way[0], way[way.length - 1], { path, color: 0x9fe8ff, width: 0.34, duration: 0.45 }); }
+    const S = SPELLS.frost, p = c.point, R = wide('frost'); { const way = route(c.pos.clone(), p.clone()), path = way.length > 2 ? new THREE.CatmullRomCurve3(way, false, 'centripetal').getSpacedPoints(16) : way; fx.beam(way[0], way[way.length - 1], { path, color: 0x9fe8ff, width: 0.34, duration: 0.45 }); }
     fx.spawn('frostNova', p.clone(), { radius: R, duration: S.duration }); fx.flash(p.clone().setY(p.y + 2), 0x8fe4ff, 70, 30, 0.5); audio.play('frost', p, { volume: 1 }); game.cameraCtl?.shake?.(0.15, p);
-    waves.push({ s: c.s, p: p.clone(), r: 0, R, a: S.damage * power(c.s), done: new Set() });
+    waves.push({ s: c.s, p: p.clone(), r: 0, R, a: S.damage * power(c.s) * boost('frost'), done: new Set() });
     for (let i = 0; i < 88; i++) { const u = i / 88, ang = i * 2.39996 + rand(-0.25, 0.25), d = R * (i % 3 === 0 ? rand(0.86, 1) : Math.sqrt(u) * 0.95); if (d < 1) continue; const sx = Math.sin(ang), cz = Math.cos(ang); addShard(p.x + sx * d, p.z + cz * d, sx, cz, (0.55 + 1.5 * Math.pow(d / R, 2.2)) * rand(0.6, 1.35), d / WAVE_SPEED, S.duration * rand(0.78, 1)); }
   }
   function addShard(x, z, dx, dz, h, delay, life) { const o = shards[head]; head = (head + 1) % MAXI; if (!o.on) iceOn++; o.on = true; o.x = x; o.z = z; o.y = game.world.heightAt(x, z) - 0.06; _v.set(dx * 0.42 + rand(-0.2, 0.2), 1, dz * 0.42 + rand(-0.2, 0.2)).normalize(); o.q.setFromUnitVectors(UP, _v).multiply(_q2.setFromAxisAngle(UP, rand(0, 6.28))); o.h = h; o.r = h * rand(0.85, 1.4); o.t = -delay; o.end = life; o.broke = false; }
@@ -78,13 +79,13 @@ export function createSpells(game, towers, damage, dmg) {
   }
   // ------------------------------------------------------------------------------------------------ meteor
   function startMeteor(c) {
-    const S = SPELLS.meteor, p = c.point, a = Math.atan2(p.x - c.s.position.x, p.z - c.s.position.z) + rand(-0.5, 0.5), from = new THREE.Vector3(p.x - Math.sin(a) * 52, p.y + 96, p.z - Math.cos(a) * 52); meteors.push({ s: c.s, t: 0, T: S.delay + 0.35, p: p.clone(), from, pos: from.clone(), dir: new THREE.Vector3().subVectors(p, from).normalize(), trail: null, a: S.damage * power(c.s), spin: rand(0, 6), size: 2.1 });
+    const S = SPELLS.meteor, p = c.point, a = Math.atan2(p.x - c.s.position.x, p.z - c.s.position.z) + rand(-0.5, 0.5), from = new THREE.Vector3(p.x - Math.sin(a) * 52, p.y + 96, p.z - Math.cos(a) * 52); meteors.push({ s: c.s, t: 0, T: S.delay + 0.35, p: p.clone(), from, pos: from.clone(), dir: new THREE.Vector3().subVectors(p, from).normalize(), trail: null, a: S.damage * power(c.s) * boost('meteor'), spin: rand(0, 6), size: 2.1 });
     fx.spawn('runeCircle', p, { radius: S.radius * 0.92, duration: S.delay + 0.3, kind: 'meteor' });
   }
   function stepMeteor(m, h) {
     m.t += h; const u = (m.t - (m.T - FALL)) / FALL, S = SPELLS.meteor; if (u < 0) return false; if (!m.trail) { m.trail = fx.attach('meteorTrail', m.pos, { scale: 1.5 }); audio.play('meteorFall', m.p, { volume: 1 }); }
     m.pos.lerpVectors(m.from, m.p, clamp(Math.pow(u, 1.25))); if (u < 1) return false; const up = m.p.clone().setY(m.p.y + 0.4); m.trail?.stop?.(); fx.spawn('meteorImpact', m.p.clone(), { scale: 1.25 }); fx.spawn('shockwave', up, { radius: S.radius * 1.5, color: 0xffa050 }); fx.debris('stone', up, 18, { dir: new THREE.Vector3(0, 1, 0), speed: 14, spread: 1, size: 0.45 }); fx.flash(up.clone().setY(up.y + 3), 0xff9040, 260, 60, 0.7); fx.spawn('groundFire', m.p.clone(), { radius: 3.4, duration: 5 }); audio.play('meteorImpact', m.p, { volume: 1 }); game.cameraCtl?.shake?.(1, m.p);
-    damage.applyArea(up, S.radius, m.a, m.s, { team: 'attacker', type: 'magic', falloff: 0.6, onHit: (e) => { if (!live(e) || e.kind === 'siege') return; const dx = e.position.x - m.p.x, dz = e.position.z - m.p.z, d = Math.hypot(dx, dz) || 1; game.enemies.knockback(e, dx / d, dz / d, (e.boss ? 2 : 13) * (1.15 - d / S.radius)); } }); return true;
+    damage.applyArea(up, wide('meteor'), m.a, m.s, { team: 'attacker', type: 'magic', cls: 'fire', falloff: 0.6, onHit: (e) => { if (!live(e) || e.kind === 'siege') return; const dx = e.position.x - m.p.x, dz = e.position.z - m.p.z, d = Math.hypot(dx, dz) || 1; game.enemies.knockback(e, dx / d, dz / d, (e.boss ? 2 : 13) * (1.15 - d / S.radius)); } }); return true;
   }
 
   // ------------------------------------------------------------------------------------------------ choosing targets
