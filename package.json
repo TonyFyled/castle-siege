@@ -4,7 +4,7 @@
   "private": true,
   "description": "A 3D medieval castle siege game in one HTML file, built with Three.js",
   "scripts": {
-    "build": "node tools/build.mjs --own all --out public/index.html",
+    "build": "node tools/build.mjs --own all --out public/index.html && cp docs/share.jpg public/share.jpg",
     "build:file": "node tools/build.mjs --own all --out castle-siege.html",
     "test": "bash tools/qa.sh castle-siege.html"
   },
