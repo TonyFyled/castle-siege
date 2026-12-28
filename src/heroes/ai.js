@@ -14,8 +14,9 @@ export class Brain {
   reset() { this.off = false; this.think = 0; this.route = null; this.routeT = 0; this.target = null; this.focus = null; this.resting = false; this.guardT = 0; this.guardCd = 2; this.moving = false; this.lost = 0; this.ordered = false; }
   // the first post: fighters behind the gate, shooters on the wall beside it
   station() { const H = this.H, st = STYLE[H.id]; if (!st.range) this.post.set(1.6, PLATEAU_Y, 23.5); else { let b = null, bd = 1e9; for (const s of WALL_SEGMENTS) { const d = hypot(s.x - 13, s.z - 34); if (d < bd) { bd = d; b = s; } } const n = b.yaw; this.post.set(b.x - sin(n) * 0.2, WALK, b.z - cos(n) * 0.2); } this.goal.copy(H.pos); this.route = null; }
-  pause() { this.off = true; this.target = null; this.route = null; }
-  resume() { this.off = false; this.think = 0; this.route = null; const H = this.H; if (H) { this.post.copy(H.pos); this.ordered = true; } }
+  pause() { this.off = true; this.target = null; this.route = null; this.guardT = 0; const w = this.H?.wish; if (w) { w.x = w.z = 0; w.k = w.run = 1; w.aimYaw = w.faceYaw = null; w.guard = w.strafe = false; } }
+  // after the player let go he stays where he was left; after his film he walks to his post
+  resume(stay = true) { this.off = false; this.think = 0; this.route = null; const H = this.H; if (H && stay) { this.post.copy(H.pos); this.ordered = true; } }
   // y says whether the place is on the wall or on the ground
   orderTo(x, z, y) { const P = this.game.paths, H = this.H; if (!H) return false; let yy = y ?? P.surfaceAt(x, z, H.pos.y); if (yy > PLATEAU_Y + 10.6) yy = WALK; if (yy < PLATEAU_Y + 5.5) { const [fx, fz] = P.nearestFree(x, z); x = fx; z = fz; yy = P.surfaceAt(x, z, yy); } const to = { x, y: yy, z }, r = P.find(H.pos, to); if (!r) return false; this.post.set(x, yy, z); this.focus = null; this.target = null; this.resting = false; this.ordered = true; this.go(this.post, r); return true; }
   attack(t) { this.focus = t; this.target = t; this.think = 0; }

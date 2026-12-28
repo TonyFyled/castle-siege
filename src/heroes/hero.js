@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { EV } from '@core/events.js';
-import { GATE, KEEP, PLATEAU_Y } from '@core/config.js';
+import { GATE, PLATEAU_Y } from '@core/config.js';
 import { nextId, clamp } from '@core/utils.js';
 import { HEROES, SLOTS, RANKS, MAX_LEVEL, LEVEL_GAIN, xpFor } from './data.js';
 import { ABILITIES } from './abilities.js';
 import { ATTACKS } from './strikes.js';
-import { sample, wrap, ss } from './rigging.js';
+import { sample, wrap } from './rigging.js';
 // ============================================================================
 // HERO — the body of the hero in the field: progress and numbers, walking, blows and casts in time with the figure, wounds, falling and rising.
 // A driver (the player in control.js or the hero's own head in ai.js) fills `wish` every step and asks for actions with act(); nothing else moves him.
@@ -19,7 +19,7 @@ export class Hero {
       aimPoint: (o) => o.set(self.pos.x, self.pos.y + 1.6, self.pos.z), onStatus: (n, o) => self.onStatus(n, o || NONE), onPush: (dx, dz, f) => self.onPush(dx, dz, f), modifyDamage: (a, info, src) => self.soften(a, info || NONE, src), onDamage: (a, src, info) => self.onHurt(a, src, info || NONE), onDeath: (src) => self.fall(src) };
     this.pos = this.e.position; this.vel = this.e.velocity; this.wish = { x: 0, z: 0, k: 1, run: 1, guard: false, aimYaw: null, look: null }; this.yaw = PI; this.vy = 0; this.push = new THREE.Vector3(); this.cd = { q: 0, e: 0, r: 0, f: 0 }; this.cdMax = { q: 1, e: 1, r: 1, f: 1 }; this.ult = 0; this.aim = { point: new THREE.Vector3(), ground: new THREE.Vector3(), target: null, dir: new THREE.Vector3(0, 0, 1) }; this.cast = { point: new THREE.Vector3(), target: null }; this.buffs = []; this.spawnState();
   }
-  spawnState() { Object.assign(this, { action: null, queued: null, queueT: 0, combo: 0, comboT: 0, guardT: 0, guarding: false, iT: 0, dodgeCd: 0, calm: 9, poise: 100, slowT: 0, slowK: 1, burnT: 0, burnDps: 0, burnSrc: null, stop: 0, down: false, downT: 0, downMax: 0, downs: 0, downsTonight: 0, cost: 0, momentumN: 0, momentumT: 0, sure: false, fallen: 0, dawn: true, freshT: 0, returning: 0, tick: 0, stat: { kills: 0, damage: 0, healed: 0, downs: 0 } }); this.ult = 0; for (const s of SLOTS) this.cd[s] = 0; this.push.set(0, 0, 0); this.vel.set(0, 0, 0); this.buffs.length = 0; }
+  spawnState() { Object.assign(this, { action: null, queued: null, queueT: 0, combo: 0, comboT: 0, guardT: 0, guarding: false, iT: 0, dodgeCd: 0, calm: 9, poise: 100, slowT: 0, slowK: 1, burnT: 0, burnDps: 0, burnSrc: null, stop: 0, down: false, downT: 0, downMax: 0, downs: 0, downsTonight: 0, cost: 0, momentumN: 0, momentumT: 0, sure: false, fallen: 0, dawn: true, freshT: 0, returning: 0, tick: 0, stat: { kills: 0, damage: 0, healed: 0, downs: 0 } }); this.ult = 0; this.ultRest = 0; for (const s of SLOTS) this.cd[s] = 0; this.push.set(0, 0, 0); this.vel.set(0, 0, 0); this.buffs.length = 0; }
 
   // ---------------------------------------------------------------- progress and numbers
   load() { const p = this.game.progress, d = (p && p.heroData && p.heroData(this.id)) || this.sys.local(this.id); d.level = clamp(d.level || 1, 1, MAX_LEVEL); d.xp = d.xp || 0; d.points = d.points || 0; d.skills = d.skills || {}; this.data = d; this.learn(); return this; }
@@ -53,7 +53,8 @@ export class Hero {
   }
   // skills that work all the time
   passives() {
-    const g = this.game, live = this.sys.active === this.e && !this.down, A = g.auras, pr = this.bonus('presence'), md = this.bonus('mend'), cr = this.bonus('crews');
+    const g = this.game; if (this.sys.active && this.sys.active !== this.e) return;                 // only read on the heroes' page while another one fights
+    const live = this.sys.active === this.e && !this.down, A = g.auras, pr = this.bonus('presence'), md = this.bonus('mend'), cr = this.bonus('crews');
     if (live && pr) { if (this.prK !== pr || !A.has('hero:presence')) { this.prK = pr; A.add({ id: 'hero:presence', team: 'defender', center: this.pos, radius: 12, kinds: ['soldier', 'ally'], effects: { damage: 1 + pr } }); } } else if (A.has('hero:presence')) A.stop('hero:presence');
     if (live && md) { if (this.mdK !== md || !A.has('hero:mend')) { this.mdK = md; A.add({ id: 'hero:mend', team: 'defender', center: this.pos, radius: 14, kinds: ['wall', 'gate', 'keep', 'tower'], effects: { mend: md } }); } } else if (A.has('hero:mend')) A.stop('hero:mend');
     if (live && cr) g.mods.put('hero:works', { 'repair.speed': 1 + cr }); else if (g.mods.has('hero:works')) g.mods.clear('hero:works');
@@ -78,7 +79,7 @@ export class Hero {
   strike(t, amount, { type = 'slash', pen = 0, crit = false, melee = false, spell = false, dir = null, point = null, quiet = false, mult = 1 } = NONE) {
     if (!t || !t.alive || !(amount > 0)) return 0; const S = this.sk; let a = amount * mult; const bulky = t.big || t.kind === 'siege';
     if (bulky && S.siegebane) a *= 1 + S.siegebane; if (melee && S.execute && t.hp < t.maxHp * 0.3) a *= 1 + S.execute; if (S.resonance && t.frostT > 0) a *= 1 + S.resonance; if (S.headhunter && t.markT > 0) a *= 1 + S.headhunter;
-    const alive = t.hp, got = this.game.damage.applyDamage(t, a, this.e, { type, pen: min(0.9, pen + (melee || type === 'pierce' ? S.pen || 0 : 0)), crit, dir, point: point || _hit.set(t.position.x, t.position.y + t.height * 0.6, t.position.z) }); void alive;
+    const got = this.game.damage.applyDamage(t, a, this.e, { type, pen: min(0.9, pen + (melee || type === 'pierce' || type === 'shaft' ? S.pen || 0 : 0)), crit, dir, point: point || _hit.set(t.position.x, t.position.y + t.height * 0.6, t.position.z) });
     if (melee && got > 0) { if (S.leech) this.game.damage.heal(this.e, got * S.leech); if (S.momentum) { this.momentumN = min(5, this.momentumN + 1); this.momentumT = 3; } } if (!quiet && crit && t.alive === false && S.streak) this.sure = true; if (S.streak && !t.alive) this.sure = true; return got;
   }
   // rolls a critical; returns the multiplier
@@ -97,8 +98,8 @@ export class Hero {
   }
   start(what, o = NONE) {
     this.queued = null; this.guardOff(); if (what === 'attack' || what === 'heavy') return this.moves.start(this, what, o); const ab = this.kit[what]; this.point(what, o); if (ab.when && !ab.when(this, o)) return false;
-    if (what === 'f') this.ult = 0; else { this.cdMax[what] = this.num(what, 'cd'); this.cd[what] = random() < this.bonus('echo') ? 0.6 : this.cdMax[what]; }
-    this.run(ab.clip || what, { kind: 'cast', slot: what, rate: ab.rate || 1, armor: true, move: ab.move ?? 0, turn: ab.turn ?? 1, onHit: (i) => ab.hit(this, i, this.action || this.lastAction), onStart: ab.start, onEnd: ab.end, onStep: ab.step }); this.game.bus.emit(EV.HERO_ABILITY, { hero: this.id, ability: this.def.abilities[what].id, slot: what }); this.sys.onAbility(this, what); return true;
+    if (what === 'f') { this.ult = 0; this.ultRest = 5; } else { this.cdMax[what] = this.num(what, 'cd'); this.cd[what] = random() < this.bonus('echo') ? 0.6 : this.cdMax[what]; }
+    this.run(ab.clip || what, { kind: 'cast', slot: what, rate: ab.rate || 1, armor: true, move: ab.move ?? 0, turn: ab.turn ?? 1, onHit: (i) => ab.hit(this, i, this.action || this.lastAction), onStart: ab.start, onEnd: ab.end, onStep: ab.step }); this.game.bus.emit(EV.HERO_ABILITY, { hero: this.id, ability: this.def.abilities[what].id, slot: what }); return true;
   }
   // where a cast goes: the asked place, pulled back to the reach of the ability
   point(slot, o) { const c = this.cast, p = c.point.copy(o.point || (this.aim.target ? this.aim.target.position : this.aim.ground)); c.target = o.target !== undefined ? o.target : this.aim.target; const R = this.num(slot, 'range'); if (R > 0) { const dx = p.x - this.pos.x, dz = p.z - this.pos.z, d = hypot(dx, dz); if (d > R) { p.x = this.pos.x + (dx / d) * R; p.z = this.pos.z + (dz / d) * R; } } p.y = this.game.paths.surfaceAt(p.x, p.z, p.y + 0.6); if (this.kit[slot].ground && hypot(p.x - this.pos.x, p.z - this.pos.z) > 1) this.castYaw = atan2(p.x - this.pos.x, p.z - this.pos.z); else this.castYaw = null; }
@@ -117,7 +118,7 @@ export class Hero {
 
   // ---------------------------------------------------------------- one step
   step(h) {
-    const e = this.e, g = this.game, f = this.fig, w = this.wish; for (const s of SLOTS) if (s !== 'f' && this.cd[s] > 0) this.cd[s] -= h; if (this.iT > 0) this.iT -= h; if (this.dodgeCd > 0) this.dodgeCd -= h; if (this.queueT > 0 && (this.queueT -= h) <= 0) this.queued = null; if (this.momentumT > 0 && (this.momentumT -= h) <= 0) this.momentumN = 0; if (this.slowT > 0) this.slowT -= h; this.calm += h; if (this.comboT > 0 && (this.comboT -= h) <= 0) this.combo = 0; this.poise = min(100, this.poise + 22 * h);
+    const e = this.e, g = this.game, f = this.fig, w = this.wish; for (const s of SLOTS) if (s !== 'f' && this.cd[s] > 0) this.cd[s] -= h; if (this.iT > 0) this.iT -= h; if (this.dodgeCd > 0) this.dodgeCd -= h; if (this.ultRest > 0) this.ultRest -= h; if (this.queueT > 0 && (this.queueT -= h) <= 0) this.queued = null; if (this.momentumT > 0 && (this.momentumT -= h) <= 0) this.momentumN = 0; if (this.slowT > 0) this.slowT -= h; this.calm += h; if (this.comboT > 0 && (this.comboT -= h) <= 0) this.combo = 0; this.poise = min(100, this.poise + 22 * h);
     if (this.burnT > 0) { this.burnT -= h; g.damage.applyDamage(e, this.burnDps * h, this.burnSrc, { type: 'fire', dot: true }); if (!e.alive) return; }
     for (let i = this.buffs.length - 1; i >= 0; i--) { const b = this.buffs[i]; if ((b.t -= h) <= 0) { this.buffs.splice(i, 1); b.end?.(); } else b.step?.(h, b); }
     if (this.down) return this.waitUp(h); if (this.returning > 0) this.returning = max(0, this.returning - h);
@@ -125,7 +126,7 @@ export class Hero {
     // ---- the blow in hand
     const A = this.action; let walk = 1, turn = 1; if (this.stop > 0) { this.stop -= h; f.tick(h * 0.06); } else f.tick(h);
     if (A) {
-      const C = A.clip, t = f.cname === A.name ? f.ct : C.dur + 1; walk = A.move; turn = A.turn; while (C.hits && A.hi < C.hits.length && t >= C.hits[A.hi] && this.action === A) A.onHit?.(A.hi++); if (A.sweep && C.swing && this.action === A) { const u = clamp((t - C.swing[0]) / (C.swing[1] - C.swing[0])); if (u > 0 && A.u < 1) { A.sweep(max(0, A.u), u); A.u = u; } } if (this.action === A) A.onStep?.(this, A, h, t);
+      const C = A.clip, t = f.cname === A.name ? f.ct : C.dur + 1; walk = A.move; turn = A.turn; while (C.hits && A.hi < C.hits.length && t >= C.hits[A.hi] && this.action === A) { const n = A.hi++; A.onHit?.(n); } if (A.sweep && C.swing && this.action === A) { const u = clamp((t - C.swing[0]) / (C.swing[1] - C.swing[0])); if (u > 0 && A.u < 1) { A.sweep(max(0, A.u), u); A.u = u; } } if (this.action === A) A.onStep?.(this, A, h, t);
       if (C.move && this.stop <= 0) { sample(C.move, min(t, C.dur), T1); const d = (T1[0] - A.moved) * A.lunge; A.moved = T1[0]; this.slide(sin(A.yaw) * d, cos(A.yaw) * d); }
       if (this.action === A && (t > C.dur || (f.cname !== A.name && !C.hold))) this.endAction(); else if (this.action === A && this.queued && t >= (C.chain ?? C.cancel ?? C.dur) && !A.locked) this.start(this.queued, this.queueO); else if (this.action === A && !A.locked && A.kind !== 'dodge' && t >= (C.cancel ?? C.chain ?? C.dur) && hypot(w.x, w.z) > 0.3) { this.endAction(); f.stop(0.2); }
     } else if (this.queued) this.start(this.queued, this.queueO);
@@ -138,14 +139,14 @@ export class Hero {
     const face = A && A.kind === 'cast' && this.castYaw !== null && A.turn > 0 ? this.castYaw : w.aimYaw !== null && (this.guarding || (A && A.turn > 0 && A.kind !== 'dodge') || w.strafe) ? w.aimYaw : hypot(this.vel.x, this.vel.z) > 0.6 && !(A && A.turn === 0) ? atan2(this.vel.x, this.vel.z) : w.faceYaw ?? null; if (face !== null && !this.down) { const q = wrap(face - this.yaw), r = (A ? 9 * turn : 12.5) * h; this.yaw = wrap(this.yaw + (abs(q) < r ? q : Math.sign(q) * max(min(r, abs(q)), min(abs(q), abs(q) * h * 11 * (A ? turn : 1))))); if (A && A.turn > 0 && (!A.clip.swing || f.ct < A.clip.swing[0])) A.yaw = this.yaw; }
     f.guard += ((this.calm < 4 || w.alert || this.guarding ? 1 : 0) - f.guard) * min(1, h * 7); f.pos.copy(this.pos); f.yaw = this.yaw; f.vy = this.vy; if ((this.tick -= h) <= 0) { this.tick = 0.5; this.refresh(); }
   }
-  slide(dx, dz) { const p = this.pos, ox = p.x, oz = p.z; p.x = clamp(p.x + dx, -146, 146); p.z = clamp(p.z + dz, -72, 176); this.gate(ox, oz); this.game.paths.resolve(p, 0.55, p.y); if (this.game.world.heightAt(p.x, p.z) < -3.1) { p.x = ox; p.z = oz; } }
+  slide(dx, dz) { const p = this.pos, ox = p.x, oz = p.z; p.x = clamp(p.x + dx, -146, 146); p.z = clamp(p.z + dz, -72, 176); this.gate(oz); this.game.paths.resolve(p, 0.55, p.y); if (this.game.world.heightAt(p.x, p.z) < -3.1) { p.x = ox; p.z = oz; } }
   // the portcullis lifts for him; until it has, it is a wall
-  gate(ox, oz) { const G = this.game.world.gate, p = this.pos, z = GATE.passageZ1 - 0.8; if (abs(p.x) > GATE.halfWidth + 1.6 || p.z < GATE.passageZ0 - 4 || p.z > GATE.passageZ1 + 4 || p.y > PLATEAU_Y + 5) return; const open = this.game.defense.passGate?.() ?? true; if (!open && !G.breached && (oz - z) * (p.z - z) < 0.6 * abs(oz - z)) { if ((oz < z && p.z > z - 1.1) || (oz >= z && p.z < z + 1.1)) p.z = oz < z ? min(p.z, max(oz, z - 1.1)) : max(p.z, min(oz, z + 1.1)); } void ox; }
+  gate(oz) { const G = this.game.world.gate, p = this.pos, z = GATE.passageZ1 - 0.8; if (abs(p.x) > GATE.halfWidth + 1.6 || p.z < GATE.passageZ0 - 4 || p.z > GATE.passageZ1 + 4 || p.y > PLATEAU_Y + 5) return; const open = this.game.defense.passGate?.() ?? true; if (!open && !G.breached && (oz - z) * (p.z - z) < 0.6 * abs(oz - z)) { if ((oz < z && p.z > z - 1.1) || (oz >= z && p.z < z + 1.1)) p.z = oz < z ? min(p.z, max(oz, z - 1.1)) : max(p.z, min(oz, z + 1.1)); } }
   crowd() { if (this.iT > 0) return; const L = this.game.enemies.queryRadius(this.pos.x, this.pos.z, 3.4, _near); for (let i = 0; i < L.length; i++) { const t = L[i]; if (!t.alive || abs(t.position.y - this.pos.y) > 2.4) continue; const dx = this.pos.x - t.position.x, dz = this.pos.z - t.position.z, R = t.radius + 0.5, d = hypot(dx, dz) || 0.01; if (d < R) { const k = min(0.12, (R - d) * 0.35); this.slide((dx / d) * k, (dz / d) * k); } } }
   ground(h) { const p = this.pos, y = this.game.paths.surfaceAt(p.x, p.z, p.y + 0.3); if (y >= p.y - 0.45) { p.y += clamp(y - p.y, -7 * h, 9 * h); if (abs(y - p.y) < 0.02) p.y = y; if (this.vy < -7) { this.game.fx.spawn('dust', p, { scale: 1.6 }); this.game.audio.play('heroLand', p); } this.vy = 0; } else { this.vy = max(-24, this.vy - 24 * h); p.y = max(y, p.y + this.vy * h); } }
 
   // ---------------------------------------------------------------- wounds
-  charge(x) { if (!this.e.alive) return; const was = this.ult; this.ult = clamp(this.ult + x * this.mul('hero.ult') * (1 + this.bonus('ult'))); if (was < 1 && this.ult >= 1) this.sys.onUltReady(this); }
+  charge(x) { if (!this.e.alive || this.ultRest > 0) return; const was = this.ult; this.ult = clamp(this.ult + x * this.mul('hero.ult') * (1 + this.bonus('ult'))); if (was < 1 && this.ult >= 1) this.sys.onUltReady(this); }
   facing(src) { if (!src || !src.position) return 0; return cos(wrap(atan2(src.position.x - this.pos.x, src.position.z - this.pos.z) - this.yaw)); }
   soften(a, info, src) {
     if (this.iT > 0 && !info.dot) { this.sys.onEvade(this); return 0; } a *= 1 - min(0.6, this.bonus('taken')); if (this.guarding && this.guardT > 0.05 && !info.dot && this.id !== 'ranger' && this.facing(src) > 0.25) { const k = this.id === 'paladin' ? 0.14 : 0.32, perfect = this.guardT < 0.28; a *= perfect ? 0.04 : k; this.onGuard(src, info, perfect); }
@@ -181,4 +182,3 @@ export class Hero {
   muzzle(out) { return this.moves.muzzle(this, out); }
   sock(bone, x = 0, y = 0, z = 0, out = _w) { return this.fig.socket(bone, out, x, y, z); }
 }
-export { ss, KEEP };

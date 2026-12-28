@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { start, finish, head, brows, lock, hand, limbs, legPlate, armPlate, pauldron, plate, skirt, belt, cape, fur, ring, rim, loft, loftZ, patch, twoSided, dome, ball, bevelBox, bladeShape, pipe, cord, rivet, pouch, torsoRows, TAU } from './parts.js';
+import { start, finish, head, brows, lock, hand, limbs, legPlate, armPlate, pauldron, plate, skirt, belt, cape, fur, ring, loft, loftZ, patch, twoSided, ball, bevelBox, bladeShape, pipe, cord, rivet, pouch, torsoRows, TAU } from './parts.js';
 import { greatWeapon, armourOver, accessory, relic } from './gear.js';
 // THE WARLORD — a broad old soldier in blackened plate, bronze and dark red. Wolf helm with a horsehair crest, wolfskin over the shoulders, a scar through the left eye.
 const RED = 0x6b1418, DRED = 0x3d0d10, BRONZE = 0xb07a3a, IRON = 0x74777f, IRON2 = 0x565961, LEATHER = 0x3a2418, SKIN = 0xa9765a, HAIR = 0x35271e;

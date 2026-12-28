@@ -72,8 +72,8 @@ export class Figure {
     const sp = abs(this.rig.F[0].z - this.rig.F[1].z); A.slope += ((sp > 0.12 ? max(-0.5, min(0.5, slope / (sp * sp))) : 0) - A.slope) * (1 - exp(-h * 10));
   }
   cloth(h) {
-    const A = this.A, K = A.chain, w = this.vel, Q = this.Q, pit = Q[V.SP] + Q[V.HRX] + A.move * 0.06 * A.v, wind = this.game.shared.uWind.value.z, t = this.time, run = A.v * A.move, spin = this.clip && this.clip.tr.S ? min(1, abs(this.yawRate2 || 0)) : 0, bounce = A.move * sin(2 * TAU * A.phase + 1.1);
-    const fall = max(-0.5, min(1.2, -(this.vy || 0) * 0.09)), drive = [0.05 + 0.055 * run + 0.02 * wind, 0.03 + 0.085 * run + 0.03 * wind, 0.02 + 0.075 * run + 0.03 * wind, 0.02 + 0.05 * run + 0.03 * wind];
+    const A = this.A, K = A.chain, w = this.vel, Q = this.Q, pit = Q[V.SP] + Q[V.HRX] + A.move * 0.06 * A.v, wind = this.game.shared.uWind.value.z, t = this.time, run = A.v * A.move, spin = this.clip && this.clip.tr.S && h > 0 ? min(1, abs(Q[V.SPIN] - (this.lastSpin ?? 0)) / h / 9) : 0, bounce = A.move * sin(2 * TAU * A.phase + 1.1);
+    this.lastSpin = Q[V.SPIN]; const fall = max(-0.5, min(1.2, -(this.vy || 0) * 0.09)), drive = [0.05 + 0.055 * run + 0.02 * wind, 0.03 + 0.085 * run + 0.03 * wind, 0.02 + 0.075 * run + 0.03 * wind, 0.02 + 0.05 * run + 0.03 * wind];
     for (let n = max(1, Math.ceil(h / 0.012)), j = 0; j < n && h > 0; j++) { const d = h / n; let up = -pit * 0.85; for (let i = 0; i < 4; i++) {
       const flow = drive[i] + 0.05 * bounce * (0.4 + i * 0.3) * run * 0.4 + 0.03 * sin(t * (1.3 + i * 0.5) + i * 1.7) * (0.5 + wind * 0.4) + fall * 0.35 + spin * 0.38 + (i === 0 ? up : 0) - (this.accel || 0) * -0.004, k = 46 - i * 8, c = 7.5 - i * 0.9; w[i] += ((flow - K[i]) * k - w[i] * c) * d; K[i] += w[i] * d; const lo = i === 0 ? -0.03 : -0.10; if (K[i] < lo) { K[i] = lo; w[i] *= -0.2; } if (K[i] > 1.15) { K[i] = 1.15; w[i] = 0; }
       const lat = max(-0.35, min(0.35, -(this.yawRate || 0) * 0.030 + -A.dx * run * 0.045)) * (0.5 + i * 0.25) + 0.022 * sin(t * (0.9 + i * 0.35) + i * 2.1) * (0.4 + wind); w[4 + i] += ((lat - K[4 + i]) * k * 0.8 - w[4 + i] * c * 0.9) * d; K[4 + i] = max(-0.6, min(0.6, K[4 + i] + w[4 + i] * d)); } }

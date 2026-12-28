@@ -13,6 +13,7 @@ window.SND=[];{const p=game.audio.play;game.audio.play=function(n,...a){SND.push
 window.HITS=new Map();game.bus.on('damage:dealt',({target,amount,source})=>{if(game.hero.active&&source===game.hero.active){const h=HITS.get(target)||{n:0,sum:0};h.n++;h.sum+=amount;HITS.set(target,h);}});
 window.CAST=(s,point,target)=>{HITS.clear();SND.length=0;const H=HERO();for(const k in H.cd)H.cd[k]=0;if(s==='f')H.ult=1;return H.act(s,{point:point||H.pos.clone(),target:target||null});};
 window.SQ=(cls,n,x,z)=>{const s=game.army.spawnSquad(cls,n,{free:true,pos:{x,y:12,z}});return s?s.units:[];};
+window.NIGHT=(n=1)=>{game.waves.wave=n-1;if(game.waves.startNextWave)game.waves.startNextWave();if(game.state.phase!=='night')game.state.set('night');};
 window.R=(v,d=1)=>+(+v).toFixed(d);`;
 export function report(log) {
   let good = 0, bad = 0; const ok = (name, pass, detail = '') => { if (pass) good++; else bad++; log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail === '' ? '' : '  · ' + (typeof detail === 'string' ? detail : JSON.stringify(detail))}`); return pass; };

@@ -66,7 +66,7 @@ export class Unit {
     if (src && src.mob !== undefined && src.alive && !this.big) { this.grudge = src; if (this.squad && this.squad.phase === 'march' && Math.abs(src.position.y - this.position.y) < 4 && Math.hypot(src.position.x - this.position.x, src.position.z - this.position.z) < 12) this.sys.brains.assault(this.squad); }
     const A = this.actor; if (A) A.hit = Math.min(1, Math.max(A.hit, 0.35 + a / this.maxHp)); const t = info && info.type; if (this.hooks && this.hooks.wound) this.hooks.wound(this, a, src, info); if (info === FIRE) return;
     if (t === 'pierce' || t === 'blunt') this.sys.sound(this.def.hitSound || (this.like === 'skeleton' ? 'skeleton' : 'armorHit'), this.position, 0.07, this.big ? 0.8 : 0.5);
-    if (this.like === 'ogre') { this.sys.siege.ogreHurt(this); return; } if (this.big) return;
+    if (this.like === 'ogre' && !this.def.control) { this.sys.siege.ogreHurt(this); return; } if (this.big) return;
     const heavy = a / this.maxHp, resist = this.def.stagger ?? (this.like === 'brute' ? 0.45 : 0.16); if (this.alive && this.hp > 0 && heavy > resist && !this.route && !this.riseT) { this.hitDir(src, info); if (!this.busy || this.ct < this.hitAt) { this.play('stagger'); this.state = 'staggered'; } if (heavy > 0.45 && info.area) this.shove(this.dx, this.dz, 4 + heavy * 4); }
   }
   // direction the blow travels, in world (dx,dz) and body space (actor.a.hx/hz)
@@ -87,7 +87,7 @@ export class Unit {
       if (this.like === 'skeleton') { G.fx.spawn('bonePuff', this.mid, {}); G.fx.debris('bone', this.mid, 7, { speed: 3, size: 0.16 }); this.sys.sound('skeleton', this.position, 0.1, 0.8); } else this.sys.sound(this.def.deathSound || 'death', this.position, 0.12, 0.7);
       if (this.like === 'mage') G.fx.spawn('magicBurst', this.mid, { color: 0x9a5cff });
     }
-    G.bus.emit(EV.ENEMY_KILLED, { enemy: this, source: src }); if (this.boss) G.bus.emit(EV.BOSS_DEAD, { enemy: this });
+    G.bus.emit(EV.ENEMY_KILLED, { enemy: this, source: src }); if (this.boss) G.bus.emit(EV.BOSS_DEAD, { enemy: this, source: src });
   }
   turn(yaw, rate, h) { const d = angleDelta(this.yaw, yaw), m = rate * h * Math.max(0.15, this.ts); this.yaw += Math.max(-m, Math.min(m, d)); return Math.abs(d); }
 }

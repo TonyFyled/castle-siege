@@ -35,10 +35,12 @@ function smite(H) { const clip = H.fig.clips.heavy, g = lunge(H, clip, 2.6); H.y
 // ---------------------------------------------------------------- shots
 // one shot toward what the hero aims at. o: {type, speed, damage, spread (rad), pierce, keep, pen, scale, arc, hit(pt, ent, mult)}
 export function shoot(H, o) {
-  const g = H.game, from = H.muzzle(new THREE.Vector3()), t = o.target !== undefined ? o.target : H.aim.target, live = t && t.alive ? t : null, to = live ? (live.aimPoint ? live.aimPoint(_v) : _v.set(live.position.x, live.position.y + live.height * 0.6, live.position.z)) : _v.copy(o.to || H.aim.point);
+  const g = H.game, from = H.muzzle(new THREE.Vector3()), t = o.target !== undefined ? o.target : H.aim.target || (H.action && H.action.kind === 'cast' ? H.cast.target : null), /* under the crosshair now, else whom the cast began with */ live = t && t.alive ? t : null, to = live ? (live.aimPoint ? live.aimPoint(_v) : _v.set(live.position.x, live.position.y + live.height * 0.6, live.position.z)) : _v.copy(o.to || H.aim.point);
   _d.copy(to).sub(from); const far = _d.length(); if (far < 2.5) { _d.set(sin(H.yaw), -0.05, cos(H.yaw)); to.copy(from).addScaledVector(_d, 8); } else if (!live) to.copy(from).addScaledVector(_d.normalize(), max(far, 12)); if (o.spread) { const s = o.spread, x = to.x - from.x, z = to.z - from.z; to.x = from.x + x * cos(s) + z * sin(s); to.z = from.z - x * sin(s) + z * cos(s); }
+  const through = o.pierce > 0 && live; if (through) {                             // the flight ends well behind the first body, at chest height there, so it stays level through the whole file
+    const v = live.velocity, lead = far / (o.speed || 60); if (v) { to.x += v.x * lead; to.z += v.z * lead; } const k = max(far + 16, 26) / far; to.sub(from).multiplyScalar(k).add(from); to.y = max(to.y, g.world.heightAt(to.x, to.z) + 0.9); }
   const crit = o.noCrit ? 1 : H.roll(), high = H.bonus('far') && (H.pos.y > 17.5 || far > 30) ? 1 + H.bonus('far') : 1, dealt = (pt, ent, k = 1) => ent && ent.alive ? H.strike(ent, o.damage * crit * high * k, { type: o.dtype || 'pierce', pen: o.pen || 0, crit: crit > 1, dir: _d, point: pt, spell: !!o.spell, melee: false }) : 0; let n = 0;
-  g.projectiles.fire({ type: o.type, from, ...(live && !o.spread ? { target: live } : { to }), speed: (o.speed || 60) * (1 + H.bonus('velocity')), arc: o.arc, damage: 0, team: 'defender', source: H.e, scale: o.scale ?? 1, pierce: o.pierce, pierceKeep: 1, steady: true, onImpact(pt, ent) { const k = Math.pow(o.keep ?? 1, n++); if (o.hit) o.hit(pt, ent, k, dealt); else { dealt(pt, ent, k); if (ent && H.bonus('barbed')) g.enemies.applyStatus(ent, 'snag', { duration: 1, factor: 1 - H.bonus('barbed') }); } } }); return crit > 1;
+  g.projectiles.fire({ type: o.type, from, ...(live && !o.spread && !through ? { target: live } : { to }), speed: (o.speed || 60) * (1 + H.bonus('velocity')), arc: o.arc, damage: 0, team: 'defender', source: H.e, scale: o.scale ?? 1, pierce: o.pierce, pierceKeep: 1, steady: true, onImpact(pt, ent) { const k = Math.pow(o.keep ?? 1, n++); if (o.hit) o.hit(pt, ent, k, dealt); else { dealt(pt, ent, k); if (ent && H.bonus('barbed')) g.enemies.applyStatus(ent, 'snag', { duration: 1, factor: 1 - H.bonus('barbed') }); } } }); return crit > 1;
 }
 // ---- Archmage: two motes from the staff, then a burst from the open hand
 const mage = { muzzle: (H, out) => H.fig.socket(H.action && H.action.hand ? 'haL' : 'wpn', out, 0, 0, H.action && H.action.hand ? 0.12 : 1.02), start(H, what) {
@@ -49,12 +51,11 @@ const mage = { muzzle: (H, out) => H.fig.socket(H.action && H.action.hand ? 'haL
   } }); return !!A;
 } };
 // ---- Ranger: quick shots on the move; at full draw one that counts; a tap for the fan
-const arrowType = (H) => (H.sys.glowOf(H) !== null ? 'heroArrow' : 'arrow');
 const bowman = { muzzle: (H, out) => H.fig.socket('shd', out, 0, 0, 0.30), start(H, what, o) {
   const aimed = o && o.aimed, fan = what === 'heavy' && !aimed, name = aimed ? 'aimed' : fan ? 'heavy' : H.combo++ % 2 ? 'attack2' : 'attack1';
   const A = H.run(name, { kind: 'attack', rate: aimed ? 1 : H.rate, move: aimed ? 0.5 : 0.72, turn: 1.3, onHit() {
     const w = H.weapon, heavy = aimed || fan; H.fig.A.twangT = 0.35; H.muzzle(_p); H.game.fx.spawn('heroLoose', _p, { heavy: aimed, color: H.sys.tone(H), yaw: H.yaw }); H.game.audio.play(heavy ? 'heroBowHeavy' : 'heroBow', _p, { pitch: 0.95 + random() * 0.1 }); if (aimed) H.sys.feel(0.12, _p);
-    if (fan) for (const s of [-0.11, 0, 0.11]) shoot(H, { type: arrowType(H), speed: 58, damage: w * 0.8, spread: s || 0.0001, pen: 0 }); else if (aimed) shoot(H, { type: 'heroShaft', speed: 88, damage: w * 2.05, pen: 0.25, pierce: H.bonus('skewer') ? 2 : undefined, keep: 0.8 }); else { shoot(H, { type: arrowType(H), speed: 64, damage: w }); if (random() < H.bonus('twin')) shoot(H, { type: arrowType(H), speed: 58, damage: w * 0.7, spread: 0.012 }); }
+    if (fan) for (const s of [-0.11, 0, 0.11]) shoot(H, { type: 'heroArrow', speed: 58, damage: w * 0.8, spread: s || 0.0001, pen: 0 }); else if (aimed) shoot(H, { type: 'heroShaft', speed: 88, damage: w * 2.05, pen: 0.25, pierce: H.bonus('skewer') ? 2 : undefined, keep: 0.8 }); else { shoot(H, { type: 'heroArrow', speed: 64, damage: w }); if (random() < H.bonus('twin')) shoot(H, { type: 'heroArrow', speed: 58, damage: w * 0.7, spread: 0.012 }); }
   } }); return !!A;
 } };
 export const ATTACKS = { warlord: melee(swordChain, 3.3, 'slash', false, 0xffd9b0, fell), paladin: melee(maceChain, 2.9, 'blunt', true, 0xffe0a0, smite), archmage: mage, ranger: bowman };

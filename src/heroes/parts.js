@@ -8,7 +8,7 @@ import { bakeWear } from '@enemies/armor.js';
 // ============================================================================
 export const TAU = Math.PI * 2, X = 0.222, EYE = [0.0318, 1.692, 0.0672];
 export { GeoBuilder, bevelBox, loft, patch, twoSided, dome, ball, bladeShape, sword, ss, tube };
-const { sin, cos, abs, exp, pow, sqrt, max, min, sign, PI } = Math;
+const { sin, cos, abs, exp, pow, max, min, sign, PI } = Math;
 const g1 = (x, w) => exp(-(x * x) / (w * w)), G = (x, y, wx, wy) => exp(-(x * x) / (wx * wx) - (y * y) / (wy * wy));
 
 // ---------------------------------------------------------------- skeleton

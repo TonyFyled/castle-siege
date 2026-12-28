@@ -171,7 +171,7 @@ export const HOLDS = {
     } },
   ironknight: { two: 0.27, R: { rest: [-0.25, -0.2, 0.22, 0.06, 0.82, -0.56], walk: [-0.24, -0.16, 0.22, 0.12, 0.8, -0.6], guard: [-0.18, -0.2, 0.3, 0.25, 0.75, 0.6] }, twist: 0.7, gaze: 0.4, wide: 1.15 },
   engineer: { R: { rest: [-0.17, -0.2, 0.32, 0, 0, 1], guard: [-0.17, -0.2, 0.32, 0, 0, 1] }, L: { rest: [0.17, -0.2, 0.32, 0, 0, 1], guard: [0.17, -0.2, 0.32, 0, 0, 1] }, hunch: 0.14, swing: 0.2,
-    extra(rig, P, a) { if (a.empty) rig.off(rig.B.keg, 0, -60, 0); if (a.pushes) { for (let s = 0; s < 2; s++) { const x = s ? -0.17 : 0.17; rig.arm(s, x, -0.05, 0.44, s ? -0.7 : 0.7, -0.9, -0.35); const q = rig.Rf[s]; rig.orient(s ? rig.B.haR : rig.B.haL, q, 0, 1, 0.2, q[1], q[4], q[7]); } } } },
+    extra(rig, P, a) { if (a.empty) rig.off(rig.B.keg, 0, -60, 0); if (a.hands === 'push') { for (let s = 0; s < 2; s++) { const x = s ? -0.17 : 0.17; rig.arm(s, x, -0.05, 0.44, s ? -0.7 : 0.7, -0.9, -0.35); const q = rig.Rf[s]; rig.orient(s ? rig.B.haR : rig.B.haL, q, 0, 1, 0.2, q[1], q[4], q[7]); } } } },
   general: { two: 0.42, free: true, R: { rest: [-0.36, -0.06, 0.2, 0.02, 1, 0.03], walk: [-0.32, -0.06, 0.22, 0.05, 1, -0.14], guard: [-0.27, -0.2, 0.2, 0.55, 0.42, 0.75] }, twist: 0.45, gaze: 0.5, lean: 0.7, wide: 1.2, breath: 1.2, shift: 0.05, chest: 1.6,
     extra(rig, P, a) { const B = rig.B, m = a.move; rig.set(B.cb1, 0.05 - rig.p[B.hips * 6] * 0.8 + m * 0.12 * Math.sin(TAU * a.phase * 2 + 1), 0, 0.02 * Math.sin(a.time * 1.2)); rig.set(B.cb2, 0.03 + m * 0.16 * Math.sin(TAU * a.phase * 2 + 0.2), 0, 0); } },
 };
@@ -179,5 +179,5 @@ export const IRON_LOOKS = {
   legionary: { build: legionary, cap: 90, scale: H, hold: HOLDS.legionary, pose: bipedPose }, shieldguard: { build: shieldguard, cap: 48, scale: H * 1.05, hold: HOLDS.shieldguard, pose: bipedPose }, crossbow: { build: crossbow, cap: 56, scale: H * 0.99, hold: HOLDS.crossbow, pose: bipedPose },
   ironknight: { build: ironknight, cap: 40, scale: H * 1.1, hold: HOLDS.ironknight, pose: bipedPose }, engineer: { build: engineer, cap: 32, scale: H * 0.99, hold: HOLDS.engineer, pose: bipedPose }, general: { build: general, cap: 2, scale: 2.32, hold: HOLDS.general, pose: bipedPose, detail: 1.35, mud: 0.7, mudHeight: 0.5, contact: [1.6, 1.5, 0.62] },
   heavyram: { build: heavyram, cap: 6, scale: 1, style: 'engine', engine: ramEngine, detail: 0.7, mud: 0.9, mudHeight: 1.6, contact: [2.9, 5.2, 0.7] }, charge: { build: charge, cap: 10, scale: 1, style: 'engine', engine: bannerEngine, contact: [0.8, 0.7, 0.5] },
-  bn_iron: { build: () => backBanner(17), cap: 14, scale: 1, style: 'engine', engine: bannerEngine, contact: null, mud: 0, level: false }, warstandard: { build: warStandard, cap: 3, scale: 1, style: 'engine', engine: bannerEngine, contact: [0.9, 0.9, 0.5], detail: 0.6, level: false },
+  bn_iron: { build: () => backBanner(17), cap: 18, scale: 1, style: 'engine', engine: bannerEngine, contact: null, mud: 0, level: false }, warstandard: { build: warStandard, cap: 3, scale: 1, style: 'engine', engine: bannerEngine, contact: [0.9, 0.9, 0.5], detail: 0.6, level: false },
 };

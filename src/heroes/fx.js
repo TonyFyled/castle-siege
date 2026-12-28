@@ -97,6 +97,9 @@ export function shotKit(game) {
   P.register('heroMote', { geometry: geo(0.42, 0.105), material: mat(1.2), capacity: 24, size: 1, arc: 0.02, rad: 0.22, trail: 'heroMoteTrail', steer: 3.4, dtype: 'arcane', impact: pop(0.7) });
   P.register('heroBolt', { geometry: geo(1.5, 0.13), material: mat(2.4), capacity: 6, size: 1, arc: 0, rad: 0.3, trail: 'heroBoltTrail', steer: 2, dtype: 'arcane', impact: pop(1.6) });
   P.register('heroOrb', { geometry: geo(0.42, 0.40), material: mat(1.6), capacity: 8, size: 1, arc: 0.04, rad: 0.4, trail: 'heroMoteTrail', steer: 1.5, dtype: 'arcane', shake: 0.12, impact: pop(2) });
+  // the Ranger's own shafts wear the castle's arrow model; what sets them apart is the light they drag behind them
+  const A = P.meshes.arrow, shaft = (name, o) => P.register(name, { geometry: A.geometry, material: A.material, rad: 0.2, stick: false, dtype: 'pierce', ...o });
+  shaft('heroArrow', { capacity: 24, size: 1.15, arc: 0.03, steer: 2, trail: 'heroArrowTrail' }); shaft('heroShaft', { capacity: 6, size: 1.6, arc: 0, rad: 0.42, steer: 0.6, trail: 'heroPierceTrail' }); shaft('heroFuse', { capacity: 6, size: 1.4, arc: 0.05, steer: 1.6, trail: 'heroFuseTrail' });
   return S;
 }
 export function createHeroFx(game) {

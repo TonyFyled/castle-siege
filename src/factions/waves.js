@@ -10,13 +10,13 @@ const CHUNK = 14, SUMMON_RESERVE = 12, IDLE_LIMIT = 60, STALEMATE_LIMIT = 90;
 export function createWaves(game) {
   const { bus } = game; const cache = new Map(), queue = [], members = new Set(), purged = new WeakSet();
   let seed = 1, cur = null, t = 0, endT = 0, idleT = 0, stallT = 0, pollT = 0, musicT = 0, warned = false, breached = false, lastSent = -1, combat = false;
-  const book = (n) => { let w = cache.get(n); if (!w) cache.set(n, (w = composeWave(n, seed))); return w; };
+  const book = (n) => { let w = cache.get(n); if (!w) { const T = game.factions && game.factions.tactics; cache.set(n, (w = composeWave(n, seed, T ? T.lanes : null))); } return w; };
 
   const waves = {
     wave: 0, active: false, total: 0, spawned: 0, killed: 0, alive: 0, held: true,
     preview: (n = waves.wave + 1) => digestWave(book(n)),
     composition: (n) => book(n),
-    isPurged: (e) => purged.has(e),
+    isPurged: (e) => purged.has(e) || !!e.unpaid,     // nobody pays twice for the same bones
     // called by the war-horn button: dusk falls, the wave begins with the night
     startNextWave() {
       const s = game.state; if (waves.active || s.phase === 'dusk' || s.phase === 'night' || s.phase === 'gameover') return false;
@@ -24,7 +24,7 @@ export function createWaves(game) {
     },
     begin() {
       if (waves.active) return; if (waves.wave < 1) waves.wave = 1;
-      cur = book(waves.wave); queue.length = 0; members.clear(); for (const g of cur.groups) queue.push({ ...g, left: g.count, next: g.t });
+      cur = book(waves.wave); if (game.factions) game.factions.march(cur); queue.length = 0; members.clear(); for (const g of cur.groups) queue.push({ ...g, left: g.count, next: g.t });
       t = -1.2; endT = idleT = stallT = pollT = 0; warned = false; breached = false; lastSent = -1; waves.active = true; waves.total = cur.total; waves.spawned = waves.killed = waves.alive = 0;
       game.audio?.play('warHorn', null, { volume: 1 }); bus.emit(EV.WAVE_START, { wave: waves.wave, lanes: cur.lanes.slice(), boss: cur.boss }); progress();
     },
@@ -37,12 +37,12 @@ export function createWaves(game) {
       for (let i = 0; i < queue.length && room > 0; i++) {
         const g = queue[i]; if (g.next > t) continue;
         const n = Math.min(g.left, CHUNK, room); if (n < Math.min(4, g.left)) continue;      // wait until a real squad fits
-        const made = game.enemies.spawnGroup(g.type, n, g.lane, { level: cur.level, squad: g.squad, ...(g.opts || {}) }) || [];
+        const lane = game.factions ? game.factions.tactics.redirect(g, cur.faction) : g.lane, made = game.enemies.spawnGroup(g.type, n, lane, { level: cur.level, squad: g.squad, ...(g.opts || {}) }) || [];
         for (const e of made) if (e) members.add(e); const k = Math.max(1, made.length); g.left -= k; room -= k; waves.spawned += k; g.next = t + 3.2;
         if (g.left <= 0) queue.splice(i--, 1);
       }
       if ((pollT -= h) <= 0) { pollT = 0.25; poll(L); }
-      const done = !queue.length && waves.alive === 0 && t > 1;
+      const done = !queue.length && waves.alive === 0 && t > 1 && !(game.factions && game.factions.field.pending());
       if (done) { endT += h; if (endT > 1.6) finish(); } else { endT = 0; watchdog(h); }
     },
     update(_, realDt) {
@@ -73,7 +73,7 @@ export function createWaves(game) {
   function finish() {
     waves.active = false; waves.killed = waves.total; waves.held = !breached; const S = game.economy; S.stats.nights = waves.wave;
     const bonus = waveBonus(waves.wave), held = waves.held ? heldBonus(waves.wave) : 0;
-    const paid = S.addGold(bonus + held, 'wave'); bus.emit(EV.WAVE_END, { wave: waves.wave, bonus: paid, held }); bus.emit(EV.WAVE_DONE, { wave: waves.wave, bonus: paid, held: waves.held, boss: !!(cur && cur.boss), faction: (cur && cur.faction) || null }); game.audio?.play('victory', null, { volume: 0.7 }); game.state.set('dawn');
+    const paid = S.addGold(bonus + held, 'wave'); bus.emit(EV.WAVE_END, { wave: waves.wave, bonus: paid, held }); bus.emit(EV.WAVE_DONE, { wave: waves.wave, bonus: paid, held: waves.held, boss: !!(cur && cur.boss), faction: (cur && cur.faction) || null, ally: (cur && cur.ally) || null }); game.audio?.play('victory', null, { volume: 0.7 }); game.state.set('dawn');
   }
   return waves;
 }
