@@ -35,7 +35,8 @@ const CSS = `
 .ev-tag{position:fixed;left:0;top:0;transform:translate(-50%,-100%);padding:.2em .7em .26em;background:linear-gradient(#7d2820,#561511);color:#ffe9c4;box-shadow:0 0 0 1px #0a0605;white-space:nowrap;pointer-events:none;display:none}.ev-tag.on{display:block}
 .ev-cols{display:grid;grid-template-columns:1.25fr 1fr;gap:2.2em;height:100%;min-height:0}.ev-cols>div{min-height:0;padding-right:.5em}.cs .ev-cols h3{font-weight:400;font-size:1.24em;color:var(--rub);margin:.2em 0 .35em;border-bottom:1px solid rgba(70,40,16,.4)}.cs .ev-cols h3:not(:first-child){margin-top:1.1em}
 .ev-row{display:grid;grid-template-columns:auto 1fr auto;gap:.1em .7em;padding:.45em 0;border-bottom:1px solid rgba(70,40,16,.2);align-items:start}.ev-row>.ic{width:1.9em;height:1.9em;color:var(--rub)}.ev-row b{font-weight:400;font-size:1.12em}.ev-row em{font-style:italic;color:var(--ink2);white-space:nowrap}.ev-row p{grid-column:2/4;line-height:1.28}.ev-row .ev-fx{grid-column:2/4;margin:.2em 0 0;border:0}
-@media (max-height:760px){.ev-say{display:none}.ev-pick .btn small{font-size:.86em}}`;
+.ev-card.fold~.ev-card.fold{display:none}
+@media (max-height:760px){.ev-say,.ev-card.fold{display:none}.ev-card{font-size:.94em}.ev-pick .btn small{font-size:.86em}}`;
 const TIER = ['', 'A mild matter', 'A hard matter', 'A grave matter'], mmss = (s) => (s >= 60 ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : `${Math.ceil(s)} s`), cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function createEventsUI(game, events) {
@@ -92,7 +93,7 @@ export function createEventsUI(game, events) {
     farewell(e) { drop(e.uid); sync(); if (BOOK[e.id].group === 'sky') { if (!e.quiet) game.bus.emit(EV.TOAST, { text: e.outcome || (e.survived ? `${e.name}: weathered.` : `${e.name} is over.`), tone: 'info' }); } else if (e.outcome) game.bus.emit(EV.TOAST, { text: `${e.name}: ${e.outcome}`, tone: e.survived ? 'info' : 'warn' }); },
     refresh: sync, changed(e) { draw(card(e, e.choices ? 0 : 12)); fold(); sync(); },
     update(dt, rdt = dt) {
-      hover(); for (const c of [...cards.values()]) { const e = c.e; if (e.choices ? c.n !== e.choices.length : c.n) draw(c); else if (c.note !== e.note) draw(c); if (!e.choices && c.life <= 0 && c.n === 0 && !c.kept) { c.life = 7; c.kept = true; } if (c.life > 0 && !e.choices && !ui.page && (c.life -= rdt) <= 0) drop(e.uid); }
+      hover(); for (const c of [...cards.values()]) { const e = c.e; if (e.choices ? c.n !== e.choices.length : c.n) draw(c); else if (c.note !== e.note) draw(c); if (!e.choices && c.life <= 0 && c.n === 0 && !c.kept) { c.life = 7; c.kept = true; } if (c.life > 0 && !e.choices && !ui.page && !game.cameraCtl?.intro && (c.life -= rdt) <= 0) drop(e.uid); }
       if ((slow -= rdt) > 0) return; slow = 0.2; sync(); for (const c of cards.values()) { txt(c.time, clock(c.e)); sty(c.bar, 'transform', `scaleX(${c.e.hold ? 1 : Math.max(0, Math.min(1, c.e.left / c.e.dur)).toFixed(3)})`); price(c); } for (const c of chips.values()) if (c.kind === 'run') { txt(c.em, clock(c.o)); cls(c.el, 'low', !c.o.hold && c.o.left < 10); cls(c.el, 'ask', !!c.o.choices); }
     },
     reset() { for (const c of cards.values()) c.el.remove(); cards.clear(); open = 0; for (const c of chips.values()) c.el.remove(); chips.clear(); cls(tag, 'on', false); game.canvas.style.cursor = ''; api.pointing = false; },

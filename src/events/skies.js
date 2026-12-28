@@ -10,7 +10,7 @@ import { BOOK } from './book.js';
 // dead trees of the field: lightning likes them. Spires of the castle catch it unharmed (the masons put rods up long ago).
 const TREES = [[-34, 96], [30, 108], [62, 64], [-58, 62], [-19, 118], [22, 76], [70, 0], [98, 84]], SPIRES = [[KEEP.x, KEEP.z, 40], [-30, 28, 24], [30, 28, 24]];
 const LOOPS = { rain: [['evRain', 0.5], ['evGale', 0.12]], storm: [['evRain', 0.75], ['evGale', 0.45]], fog: [['evGale', 0.07]], blizzard: [['evGale', 0.85]], bloodmoon: [['evBlood', 0.5]], arcanestorm: [['evArcane', 0.45], ['evGale', 0.15]], eclipse: [['evDark', 0.5]] };
-const MOOD = { bloodmoon: { tint: [1.10, 0.94, 0.90], sat: 0.94, contrast: 1.07, vignette: 1.35 }, arcanestorm: { tint: [0.97, 0.98, 1.07], sat: 1.06, contrast: 1.03, vignette: 1.2, shimmer: 0.25 }, eclipse: { tint: [1.03, 0.99, 0.98], sat: 0.80, contrast: 1.09, vignette: 1.45 }, blizzard: { tint: [0.97, 1.0, 1.05], sat: 0.84, contrast: 1.05, vignette: 1.1 }, storm: { tint: [0.96, 1.0, 1.04], sat: 0.86, contrast: 1.07, vignette: 1.2 }, fog: { tint: [1, 1, 1], sat: 0.86, contrast: 1.04, vignette: 1 }, rain: { tint: [0.98, 1.0, 1.02], sat: 0.9, contrast: 1.04, vignette: 1.05 } };
+const MOOD = { bloodmoon: { tint: [1.05, 0.97, 0.95], sat: 0.84, contrast: 1.03, vignette: 1.12 }, arcanestorm: { tint: [0.99, 1.0, 1.03], sat: 0.90, contrast: 1.02, vignette: 1.1, shimmer: 0.25 }, eclipse: { tint: [1.03, 0.99, 0.98], sat: 0.80, contrast: 1.04, vignette: 1.2 }, blizzard: { tint: [0.97, 1.0, 1.05], sat: 0.84, contrast: 1.05, vignette: 1.1 }, storm: { tint: [0.96, 1.0, 1.04], sat: 0.88, contrast: 1.01, vignette: 1.06 }, fog: { tint: [1, 1, 1], sat: 0.86, contrast: 1.04, vignette: 1 }, rain: { tint: [0.98, 1.0, 1.02], sat: 0.92, contrast: 1.0, vignette: 1 } };
 
 export function createSkies(game, events) {
   const W = () => game.world, V = new THREE.Vector3(), P = new THREE.Vector3(), near = [], burning = []; const later = [];   // later: [seconds left, fn]
@@ -51,7 +51,10 @@ export function createSkies(game, events) {
 
   // ---- films: the rare nights open with a few seconds of cinema (skippable, never while the player is busy) -------------
   const moonAt = new THREE.Vector3(), ez = (t) => t * t * (3 - 2 * t);
-  const film = (o) => { if (game.params?.has?.('nofilm')) return false; return game.cameraCtl.play({ bars: 1, slow: 0.35, blend: 1.4, skippable: true, ...o }); };
+  const stage = (on) => game.ui?.slot?.('events')?.closest('.cs')?.classList.toggle('cine', on || game.cameraCtl.mode === 'cinematic');
+  const film = (o) => { if (game.params?.has?.('nofilm') || !game.cameraCtl.play({ bars: 1, slow: 0.35, blend: 1.4, skippable: true, onEnd: () => stage(false), ...o })) return false; stage(true); return true; };
+  // the sky turns while the film runs; without a film it takes its time. Game time crawls during a film, so the change is counted in slowed seconds.
+  const reveal = (e, during, alone) => { const seen = !e.quiet && FILMS[e.id](); e.data.film = seen; open(e, e.quiet ? 0.05 : seen ? during : alone); };
   const FILMS = {
     // over the battlements toward the field: the moon has risen between the towers, red and too large
     bloodmoon() { return film({ dur: 7.5, fov: 34, run(t, pos, look) { const u = ez(clamp(t / 7.5)); W().sky.dome.material.uniforms.uMoonPos.value.toArray(MD); pos.set(lerp(-14, -10.5, u), PLATEAU_Y + lerp(9, 17, u), lerp(-4, 1, u)); moonAt.set(MD[0], lerp(MD[1] * 0.42, MD[1] * 0.98, u), MD[2]).multiplyScalar(100); look.copy(pos).add(moonAt); } }); },
@@ -73,10 +76,10 @@ export function createSkies(game, events) {
   game.bus.on(EV.BOSS_SPAWN, ({ enemy }) => { if (!events.is('bloodmoon') || !enemy) return; game.damage.setMaxHp(enemy, enemy.maxHp * 1.3); enemy.hp = enemy.maxHp; game.ui?.toast?.('The red moon feeds their champion: +30 % health', 'danger'); });
   const handlers = {
     rain: common, storm: common, fog: common, blizzard: common,
-    bloodmoon: { begin(e) { open(e, e.quiet ? 0.05 : 6); game.audio.play('evHowl', null, { volume: 0.9 }); e.data.next = 24; if (!e.quiet) e.data.film = FILMS.bloodmoon(); }, step(e, h) { if ((e.data.next -= h) <= 0) { e.data.next = 26 + 22 * e.rng(); game.audio.play('evHowl', null, { volume: 0.4 }); } }, stop(e, hard) { close(e, hard); } },
-    arcanestorm: { begin(e) { open(e, e.quiet ? 0.05 : 6); game.audio.play('evZap', null, { volume: 0.8, pitch: 0.7 }); e.data.next = 11; e.data.flick = 3; if (!e.quiet) e.data.film = FILMS.arcanestorm(); }, step(e, h) { if (game.state.phase !== 'night') return; if ((e.data.next -= h) <= 0) { e.data.next = lerp(6.5, 11, e.rng()) / e.power; wild(e); } if ((e.data.flick -= h) <= 0) { e.data.flick = 2.5 + 5 * e.rng(); const a = e.rng() * 6.28; W().env.weather.flashAt(Math.cos(a), 0.3, Math.sin(a), 0.5); } }, stop(e, hard) { close(e, hard); } },
+    bloodmoon: { begin(e) { reveal(e, 1.7, 6); game.audio.play('evHowl', null, { volume: 0.9 }); e.data.next = 24; }, step(e, h) { if ((e.data.next -= h) <= 0) { e.data.next = 26 + 22 * e.rng(); game.audio.play('evHowl', null, { volume: 0.4 }); } }, stop(e, hard) { close(e, hard); } },
+    arcanestorm: { begin(e) { reveal(e, 1.8, 6); game.audio.play('evZap', null, { volume: 0.8, pitch: 0.7 }); e.data.next = 11; e.data.flick = 3; }, step(e, h) { if (game.state.phase !== 'night') return; if ((e.data.next -= h) <= 0) { e.data.next = lerp(6.5, 11, e.rng()) / e.power; wild(e); } if ((e.data.flick -= h) <= 0) { e.data.flick = 2.5 + 5 * e.rng(); const a = e.rng() * 6.28; W().env.weather.flashAt(Math.cos(a), 0.3, Math.sin(a), 0.5); } }, stop(e, hard) { close(e, hard); } },
     // night never falls: the sun stands where it stood, black. World and shaders see the dark through the eclipse channel.
-    eclipse: { begin(e) { open(e, e.quiet ? 0.05 : 9); W().env.target = 0; if (e.quiet) W().env.night = 0; game.audio.play('evEclipse', null, { volume: 1 }); if (!e.quiet) e.data.film = FILMS.eclipse(); }, step() { W().env.target = 0; },
+    eclipse: { begin(e) { reveal(e, 3.4, 9); W().env.target = 0; if (e.quiet) W().env.night = 0; game.audio.play('evEclipse', null, { volume: 1 }); }, step() { W().env.target = 0; },
       stop(e, hard) { close(e, hard); const p = game.state.phase; if (hard) return; if (p === 'night' || p === 'dusk') W().env.target = 1; else if (e.survived) spoils(e); } },
   };
   // the astronomers pay for what fell from the sky

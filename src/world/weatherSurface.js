@@ -5,7 +5,9 @@ export const RINGS = /* glsl */`{ vec2 cs_c=s.P.xz*3.1; vec2 cs_g=vec2(0.); floa
 export const WEATHER_SURFACE = /* glsl */`
   if(uRain>.002){
     float cs_up=sat(s.Ng.y),cs_side=1.-abs(s.Ng.y),cs_near=smoothstep(64.,26.,s.dist); float cs_wn=texture2D(uNoiseTex,s.P.xz*.09+s.P.y*vec2(.07,.05)).r;
-    s.albedo*=1.-uRain*(.16+.14*cs_up)*(.7+.6*cs_wn); s.roughness=mix(s.roughness,min(s.roughness,.30+.25*cs_wn),uRain*(.42+.45*cs_up*cs_up));
+    float cs_dim=uRain*(1.-.80*uNight); s.albedo*=1.-cs_dim*(.16+.14*cs_up)*(.7+.6*cs_wn);
+    // by night wet ground does not darken, it catches the sky: a cool sheen that grows toward the grazing view
+    s.emissive+=vec3(.0040,.0068,.0125)*uRain*uNight*cs_up*(.35+1.3*cs_wn)*(1.+2.*pow(1.-sat(dot(s.Ng,normalize(cameraPosition-s.P))),3.)); s.roughness=mix(s.roughness,min(s.roughness,.30+.25*cs_wn),uRain*(.42+.45*cs_up*cs_up));
     if(cs_near>0.){
       if(cs_up>.72){ vec2 cs_ring; float cs_drop; ${RINGS} float cs_k=uRain*cs_near*smoothstep(.72,.95,cs_up); s.normal=normalize(s.normal+vec3(cs_ring.x,0.,cs_ring.y)*.42*cs_k); s.roughness=mix(s.roughness,.16,sat(length(cs_ring)*.8)*cs_k); s.albedo+=vec3(.10,.11,.12)*cs_drop*cs_k; }
       else if(cs_side>.45){ float cs_a=abs(s.Ng.x)>abs(s.Ng.z)?s.P.z:s.P.x; vec2 cs_q=vec2(cs_a*7.,s.P.y*.8); float cs_l=floor(cs_q.x),cs_r=hash11(cs_l+3.1); float cs_b=(fract(cs_q.x)-.5)+.22*sin(s.P.y*3.1+cs_r*40.); float cs_run=smoothstep(.17,.02,abs(cs_b))*step(.62,cs_r); float cs_f=fract(cs_q.y*(.5+cs_r)+uTime*(.45+.9*cs_r)+cs_r*13.); float cs_k=cs_run*smoothstep(0.,.5,cs_f)*uRain*cs_near*cs_side; s.roughness=mix(s.roughness,.13,cs_k*.8); s.albedo*=1.-.22*cs_k; s.normal=normalize(s.normal+(abs(s.Ng.x)>abs(s.Ng.z)?vec3(0.,0.,1.):vec3(1.,0.,0.))*sign(cs_b)*cs_k*.28); }
