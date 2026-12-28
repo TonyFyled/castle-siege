@@ -38,7 +38,7 @@ export function createMenus(game, root, ui) {
   // ---- chronicle
   const rows = {}, row = (k, label) => h('div', null, h('dt', null, label), (rows[k] = h('dd'))), epi = h('p', { class: 'sub' }), best = h('p', { class: 'best' });
   page('over', h('div', { class: 'veil deep' }, h('div', { class: 'vellum chronicle' }, h('h2', null, h('span', { class: 'cap' }, 'T'), 'he keep has fallen'), epi, h('dl', null, row('nights', 'Nights survived'), row('kills', 'Foes slain'), row('bosses', 'Ogres felled'), row('goldEarned', 'Gold earned'), row('built', 'Works raised')), best,
-    h('div', { class: 'foot' }, button('sealb', 'Restart the siege', `${seal('shield')}<span><b>Raise it again</b><small>Restart from day one</small></span>`, () => { M.close(); game.state.restart(); }), item('Return to the title', () => { M.close(); game.state.toMenu(); })))), 'The keep has fallen');
+    h('div', { class: 'foot' }, button('sealb', 'Restart the siege', `${seal('shield')}<span><b>Raise it again</b><small>Restart from day one</small></span>`, () => { M.close(); game.state.restart(); }, { 'data-first': '' }), item('Return to the title', () => { M.close(); game.state.toMenu(); })))), 'The keep has fallen');
 
   const overExtra = h('div', { class: 'overextra' }); pages.over.querySelector('.best').after(overExtra);
   const M = {
