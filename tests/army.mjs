@@ -2,7 +2,7 @@
 // PART=1|2 picks a half (each about a minute); without it both run.
 export default async ({ ev, ff, log }) => {
   let bad = 0; const ok = (id, what, pass, note = '') => { if (!pass) bad++; log(`${pass ? 'PASS' : 'FAIL'} ${id} ${what}${note !== '' ? '  [' + (typeof note === 'string' ? note : JSON.stringify(note)) + ']' : ''}`); }; const J = async (c) => JSON.parse(await ev(`return JSON.stringify((() => { const A = game.army, E = game.enemies, D = game.damage; ${c} })())`)); const part = process.env.PART || '12';
-  const fresh = async (open = true) => { await ev(`game.reset(); game.state.startGame(); ${open ? 'game.army.unlocked = () => true; game.army.knows = () => true;' : ''} game.economy.addGold(20000, 'test');`); await ff(0.2); };
+  const fresh = async (open = true) => { await ev(`game.reset(); game.state.startGame(); game.hero.reset?.(); ${open ? 'game.army.unlocked = () => true; game.army.knows = () => true;' : ''} game.economy.addGold(20000, 'test');`); await ff(0.2); };
   await ev(`game.jobs.flush('army'); window.__ev = {}; window.__unlocked = game.army.unlocked; window.__knows = game.army.knows; for (const k of ['army:unit-recruited','army:unit-selected','army:order-issued','army:squad-defeated','army:unit-level-up','army:unit-died']) game.bus.on(k, () => { __ev[k] = (__ev[k] || 0) + 1; }); window.foe = (t, x, z) => game.enemies.spawn(t, { x, z }, { lane: 'center' }); window.settle = (s) => s.mean;`);
   if (part.includes('1')) {
     await fresh(false); const lock = await J(`return A.recruit('knight')`); ok('1a', 'a class that needs research is refused with a reason', !lock.ok && lock.reason.length > 8, lock.reason);

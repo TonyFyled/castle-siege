@@ -7,7 +7,7 @@ export default async ({ page, ev, ff, shot, log }) => {
     game.ui.slot('events').append(h('div',{class:'chip',html:game.ui.icon('sun')+'Blood Moon <small>0:40</small>'}),h('div',{class:'chip',html:game.ui.icon('frost')+'Blizzard <small>1:10</small>'}));
     game.ui.slot('side').append(h('div',{class:'plate',style:'position:relative;padding:1em;width:100%'},'A caravan asks for shelter'));
     game.ui.slot('hero').append(h('div',{class:'plate',style:'position:relative;padding:1em'},'Hero portrait')); game.ui.slot('squads').append(h('div',{class:'chip'},'Squad 1'),h('div',{class:'chip'},'Squad 2')); game.ui.slot('heroBar').append(h('div',{class:'plate',style:'position:relative;padding:1.4em 6em'},'Hero bar'));`);
-  await ev(`game.mods.set('t',{'gold.start':{add:100}}); game.state.startGame(); game.ui.menus.close();`);
+  await ev(`game.mods.set('t',{'gold.start':{add:100}}); game.state.startGame(); game.hero.reset?.(); game.ui.menus.close();`);
   ok('start gold modifier', await ev(`return game.economy.gold`) === 750, await ev(`return game.economy.gold`));
   ok('run + day events', await ev(`return L.join().includes('RUN_START') && L.join().includes('DAY')`), await ev(`return L`));
   await ev(`game.economy.addGold(5000,'t'); game.defense.place('archer',{x:13,z:24},0); window.T=game.defense.structures[0]; window.b0=[game.defense.stat(T,'damage'),game.defense.stat(T,'range'),T.maxHp,game.world.walls[0].maxHp,game.economy.structCost('cannon'),game.world.keep.maxHp];`);

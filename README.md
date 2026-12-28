@@ -84,5 +84,5 @@ Balance numbers for towers and gold are in `src/core/config.js`. The strength of
 
 - Frame rate has not been measured on a real graphics card.
 - It has only been tested in Chromium.
-- Towers do not repair themselves. You pay to fix them by day.
+- Towers do not repair themselves. You pay to fix them by day, or send engineers.
 - Enemies can walk through the broken field fences.

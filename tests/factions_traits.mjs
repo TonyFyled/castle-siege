@@ -1,7 +1,7 @@
 // What each unit is known for, measured in the running game. Every line is one promise from the codex. Run: node tools/run.mjs --own enemies,factions --script tests/factions_traits.mjs
 export default async ({ ev, ff, log }) => {
   let ok = 0, bad = 0; const check = (n, v, x) => { v ? ok++ : bad++; log(`${v ? 'ok  ' : 'FAIL'} ${n} ${x === undefined ? '' : JSON.stringify(x)}`); };
-  const fresh = async () => { await ev('game.state.restart(); game.state.startGame(); return 1'); await ev('const E=game.enemies; window.T={ one:(t,x=0,z=90,o={})=>E.spawn(t,{x,z},{lane:"center",level:0,intro:false,...o}), hit:(u,a,type,o={})=>{ const h=u.hp; game.damage.applyDamage(u,a,null,{type,point:u.position,...o}); return Math.round((h-u.hp)*10)/10; } }; return 1'); };
+  const fresh = async () => { await ev('game.state.restart(); game.state.startGame(); game.hero.reset?.(); return 1'); await ev('const E=game.enemies; window.T={ one:(t,x=0,z=90,o={})=>E.spawn(t,{x,z},{lane:"center",level:0,intro:false,...o}), hit:(u,a,type,o={})=>{ const h=u.hp; game.damage.applyDamage(u,a,null,{type,point:u.position,...o}); return Math.round((h-u.hp)*10)/10; } }; return 1'); };
   await fresh();
   // weapons and armour
   const R = await ev(`const o={}; for(const [t,a,b] of [['legionary','slash','lightning'],['bonewarrior','pierce','holy'],['troll','frost','fire'],['hellguard','fire','frost'],['firedemon','fire','holy'],['ironknight','slash','arcane']]) { const u=T.one(t,Math.random()*30-15,100); u.maxHp=u.hp=9999; o[t]=[T.hit(u,100,a,{pen:1}),T.hit(u,100,b,{pen:1})]; u.maxHp=1; } return o;`);
