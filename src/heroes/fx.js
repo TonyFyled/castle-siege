@@ -105,5 +105,5 @@ export function shotKit(game) {
 export function createHeroFx(game) {
   const fx = game.fx, grid = new THREE.PlaneGeometry(1, 1, 96, 10); grid.translate(0.5, 0.5, 0); const shells = new Bank(grid, 14, shellMaterial()), seals = new Bank(new THREE.BoxGeometry(2, 2, 2), 14, sealMaterial()), blade = new BladeArc(); shells.mesh.renderOrder = 1; blade.mesh.renderOrder = 3; fx.layers.glow.add(shells.mesh, blade.mesh); fx.layers.ground.add(seals.mesh); seals.mesh.renderOrder = 2;
   const now = () => SHARED.uTime.value;
-  return { shells, seals, blade, now, shell: (kind, ref, o) => shells.add(SHELL[kind], ref, o), seal: (kind, ref, o) => seals.add(SEAL[kind], ref, o), update() { shells.update(); seals.update(); }, clear() { shells.clear(); seals.clear(); blade.n = 0; blade.k = 0; } };
+  return { shells, seals, blade, now, shell: (kind, ref, o) => shells.add(SHELL[kind], ref, { ...o, alpha: (o.alpha ?? 1) * (1 - 0.42 * (game.world.env.night || 0)) }) /* the eye is wide open at night: the same light would blind */, seal: (kind, ref, o) => seals.add(SEAL[kind], ref, o), update() { shells.update(); seals.update(); }, clear() { shells.clear(); seals.clear(); blade.n = 0; blade.k = 0; } };
 }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { start, finish, head, brows, lock, hand, limbs, skirt, belt, cape, ring, rim, loft, patch, twoSided, bevelBox, bladeShape, pipe, cord, rivet, pouch, torsoRows, armRows, legRows, boot, TAU } from './parts.js';
-import { bow, armourOver, accessory, relic } from './gear.js';
+import { bow, armourOver, replaces, accessory, relic } from './gear.js';
 // THE RANGER — lean and quiet: deep peaked hood, moss and slate cloak cut into leaf shapes, scaled leather, a full quiver over the shoulder, two long knives.
 const MOSS = 0x3c4a2c, DMOSS = 0x232d1c, SLATE = 0x3f4a4c, TAN = 0x7a5532, DARK = 0x33241a, BRONZE = 0xa88448, SKIN = 0xa77c5e, HAIR = 0x7a4a28, LEAF = 0x56683a;
 export const LOOK = { scale: 1.28, aura: 0x9fe070, trim: 0xa8a060, face: [0.25, 0.35, 0.35, 0], lip: 0x7c4a40, style: 'bow' };
@@ -10,7 +10,7 @@ export function build(gear) {
   // --- jerkin: layered leather scales over linen, laced front
   b.add(loft(ring(rows(0.004)), 26), { mat: 0, chunk: 4, color: SLATE, skin: S.torso }); const J = rows(0.016).slice(0, 7);
   b.add(loft(ring(J), 30, { arc: [0.03, 0.97], top: false, bottom: false }), { mat: 2, chunk: 31, color: TAN, skin: S.torso });
-  for (let r = 0; r < 5; r++) for (let i = 0; i < 9; i++) { const y = 1.395 - r * 0.052, f = (i + (r % 2) * 0.5) / 9 - 0.47, a = f * 0.58 * TAU + PI / 2, q = rows(0.022).reduce((m, z) => (abs(z[0] - y) < abs(m[0] - y) ? z : m)), px = cos(a) * q[1], pz = sin(a) * q[2] + q[3]; if (abs(f) > 0.5) continue; b.add(bladeShape([[0.030, -0.027], [0.030, 0.027], [-0.012, 0.026], [-0.036, 0], [-0.012, -0.026]], 0.008, 0.002, 0.5), { mat: 2, color: [0x5f4028, 0x6d4a2c, 0x553823][(i + r) % 3], matrix: new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-sin(a), 0, cos(a)), new THREE.Vector3(cos(a), 0, sin(a))).setPosition(px, y, pz), skin: S.torso }); }
+  if (!replaces(gear.armour)) for (let r = 0; r < 5; r++) for (let i = 0; i < 9; i++) { const y = 1.395 - r * 0.052, f = (i + (r % 2) * 0.5) / 9 - 0.47, a = f * 0.58 * TAU + PI / 2, q = rows(0.022).reduce((m, z) => (abs(z[0] - y) < abs(m[0] - y) ? z : m)), px = cos(a) * q[1], pz = sin(a) * q[2] + q[3]; if (abs(f) > 0.5) continue; b.add(bladeShape([[0.030, -0.027], [0.030, 0.027], [-0.012, 0.026], [-0.036, 0], [-0.012, -0.026]], 0.008, 0.002, 0.5), { mat: 2, color: [0x5f4028, 0x6d4a2c, 0x553823][(i + r) % 3], matrix: new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-sin(a), 0, cos(a)), new THREE.Vector3(cos(a), 0, sin(a))).setPosition(px, y, pz), skin: S.torso }); }
   for (let i = 0; i < 6; i++) { const y = 1.02 + i * 0.028; b.add(cord([[-0.030, y, 0.134], [0, y + 0.014, 0.142], [0.030, y + 0.026, 0.134]], 0.0030, 4, 3), { mat: 2, color: DARK, skin: S.torso }); }
   // coat tails cut like leaves
   for (const [a0, a1, c, l] of [[0.04, 0.205, MOSS, 0.50], [0.195, 0.345, LEAF, 0.44], [0.655, 0.805, LEAF, 0.44], [0.795, 0.96, MOSS, 0.50], [0.355, 0.645, DMOSS, 0.56]]) b.add(twoSided(loft(ring([[1.00, 0.158, 0.126], [0.86, 0.186, 0.158], [0.68, 0.206, 0.186], [l, 0.220, 0.206]].map((r) => [r[0], r[1], r[2], 0, 2.3])), 12, { arc: [a0, a1], top: false, bottom: false, lift: (u, v) => { const f = u * 2 - 1; return 0.16 * v * v * f * f; } }), 0.007), { mat: 0, chunk: 21, color: c, skin: S.robe });

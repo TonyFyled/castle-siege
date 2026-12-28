@@ -85,6 +85,8 @@ export function arrow(b, p, bone, wood = 0xb08a58, glow = null, feather = 0x8a1a
 }
 
 // ---------------------------------------------------------------- armour of the armoury, worn over the hero's own. rows(g) = torso profile with clearance g
+// a mantle goes over what the hero wears; everything else takes the place of the hero's own breast
+export const replaces = (L) => !!L && L.shape !== 'starrobe' && L.shape !== 'cloak';
 export function armourOver(k, L, rows, { shoulder = true, y0 = 1, y1 = 8, scale = 1 } = {}) {
   const { b, S, I, x } = k, sh = L.shape, c = L.color ?? 0x8a8c92, gl = L.glow, T = S.torso, cut = (g) => rows(g).slice(y0, y1), o = { skin: T };
   if (sh === 'gambeson') { b.add(loft(ring(cut(0.018)), 26, { arc: [0.27, 0.73] }), { mat: 0, chunk: 4, color: c, ...o }); b.add(loft(ring(cut(0.018)), 22, { arc: [-0.25, 0.25] }), { mat: 0, chunk: 4, color: c, ...o }); for (const s of [-0.05, 0.05]) b.add(pipe(cut(0.024).map((r) => rim([0, r[0], r[3], r[1], r[2], r[4]], 1, [0.5 + s, 0.6])[0]), 0.006, 5), { mat: 2, color: 0x3a281c, ...o }); }

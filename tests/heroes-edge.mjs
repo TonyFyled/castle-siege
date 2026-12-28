@@ -1,5 +1,5 @@
 // Awkward moments: pause, pages, dawn, defeat of the castle and reset while the player is inside the hero; masonry and camera; the hero on his own.
-// node tools/run.mjs --own heroes --script tests/heroes-edge.mjs   (PART=a|b, default both)
+// node tools/run.mjs --own heroes --script tests/heroes-edge.mjs   (PART=a|b|c, default a and b)
 import { HELP, report } from './heroes-lib.mjs';
 export default async ({ ev, log }) => {
   const T = report(log), part = process.env.PART || 'ab'; await ev(HELP); let r;
@@ -27,6 +27,15 @@ export default async ({ ev, log }) => {
       T.ok(`${id} on their own meets seven infantry at a broken gate`, r.mine >= 3 && Object.keys(r.used).length >= 1, r);
     }
     r = await ev(`GO('paladin',false);CL();const H=HERO();const ok=game.hero.orderTo(14,16);let t=0,at=0;RUN(9,()=>{t+=1/60;if(!at&&Math.hypot(H.pos.x-14,H.pos.z-16)<1.6)at=t});return {ok,at:R(at),pos:[R(H.pos.x),R(H.pos.z)]}`); T.ok('Sent to a place by the commander', r.at > 0, r);
+  }
+  if (part.includes('c')) {
+    // enemies hack at the front wall, far from the post: a hero left free goes there, one who was ordered to hold does not
+    for (const id of ['warlord', 'archmage', 'ranger', 'paladin']) for (const hold of [true, false]) {
+      r = await ev(`GO('${id}',false);CL();NIGHT(1);const H=HERO();for(const e of [...game.enemies.queryRadius(0,0,400,[])])if(e.position.z>70)e.hp=0.1;
+        const p0=${/warlord|paladin/.test(id)} ? [6,12] : [14,33];const y=${/warlord|paladin/.test(id)}?12:21;if(${hold})game.hero.orderTo(p0[0],p0[1],y);RUN(1);if(${hold})for(let i=0;i<50&&Math.hypot(H.pos.x-p0[0],H.pos.z-p0[1])>1.6;i++)RUN(0.5);const a=[];for(let i=0;i<4;i++)a.push(game.enemies.spawn('infantry',{x:-27+i*1.3,y:12,z:36}));
+        const q=${hold}?{x:p0[0],z:p0[1]}:H.pos.clone();let far=0,t=0,done=0;RUN(${hold}?30:75,()=>{t+=1/60;far=Math.max(far,Math.hypot(H.pos.x-q.x,H.pos.z-q.z));if(!done&&a.every(e=>!e.alive))done=t});return {far:R(far),left:a.filter(e=>e.alive).length,done:R(done),ordered:game.hero.ai.ordered,hp:R(H.e.hp/H.e.maxHp,2)}`);
+      if (hold) T.ok(`${id} ordered to hold stays at the post`, r.far < 3 && r.ordered, r); else T.ok(`${id} left free goes for those at the wall`, r.left === 0, r);
+    }
   }
   T.end();
 };

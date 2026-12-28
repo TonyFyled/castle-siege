@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { start, finish, head, brows, lock, hand, limbs, skirt, belt, cape, ring, rim, loft, plate, patch, twoSided, ball, bladeShape, pipe, cord, crystal, book, pouch, ladyRows, armRows, boot, TAU } from './parts.js';
 import { staff, armourOver, accessory, relic } from './gear.js';
 // THE ARCHMAGE — a tall, still woman in three layers of midnight robes under a mantle of star cloth. Silver plait to the waist, a gilded orrery ring standing
-// behind her head like a halo, sleeves that hang like wings, runes lit along every hem.
+// behind her head like a halo, sleeves that hang like wings.
 const NIGHT = 0x1d2350, DEEP = 0x11142f, INDIGO = 0x3a3f8c, GOLD = 0xc9a04e, PALE = 0xb4b0cc, SKIN = 0xc99a80, RUNE = 0x86a0ff;
 export const LOOK = { scale: 1.30, aura: 0x86a0ff, trim: 0xd8b060, face: [0, 0, 0.35, 0], lip: 0x8a4348, style: 'staff', baseGlow: 0.55 };
 export function build(gear) {
@@ -15,11 +15,10 @@ export function build(gear) {
   // crossed collar of the inner robe
   for (const s of [1, -1]) b.add(twoSided(patch(3, 14, (u, v) => { const yy = 1.475 - v * 0.225, a = (1 - v) * 0.115 + 0.004 + u * 0.030, r = 0.185; return [a * s, yy, sqrt(max(0, 1 - (a / r) ** 2)) * (0.088 + 0.052 * Math.min(1, v * 1.4)) + 0.012 + 0.004 * u]; }, s < 0), 0.004), { mat: 0, chunk: 4, color: PALE, skin: S.torso });
   b.add(patch(8, 6, (u, v) => { const a = (u - 0.5) * 0.17 * (1 - v * 0.8), yy = 1.500 - v * 0.115; return [a, yy, sqrt(max(0, 1 - (a / 0.17) ** 2)) * (0.062 + 0.060 * v) + 0.002]; }), { mat: 3, color: SKIN, skin: S.torso });
-  // --- three layers of skirt: pale underdress, night robe open in front with a rune hem, short indigo overskirt
+  // --- three layers of skirt: pale underdress, night robe open in front, short indigo overskirt
   skirt(k, [[1.00, 0.158, 0.118], [0.86, 0.196, 0.158], [0.62, 0.232, 0.204], [0.34, 0.256, 0.238], [0.075, 0.280, 0.274]], { folds: 13, amp: 0.055, seg: 52, color: PALE, chunk: 4, skin: S.robe });
   skirt(k, [[1.01, 0.170, 0.130], [0.86, 0.216, 0.176], [0.62, 0.262, 0.232], [0.34, 0.308, 0.290], [0.050, 0.352, 0.344]], { arc: [-0.385, 0.385], folds: 11, amp: 0.075, seg: 50, color: NIGHT, chunk: 21, skin: S.robe });
-  { const R = [[0.150, 0.336, 0.324], [0.095, 0.350, 0.340]]; b.add(loft(ring(R), 50, { top: false, bottom: false, arc: [-0.384, 0.384], mod: (u, v) => 1.024 + (0.914 + 0.047 * v) * (0.075 * cos(u * TAU * 11) + 0.03 * sin(u * TAU * 3 + 1)) }), { mat: 6, chunk: 29, color: RUNE, skin: S.robe }); }
-  skirt(k, [[1.02, 0.172, 0.134], [0.90, 0.214, 0.176], [0.72, 0.252, 0.220], [0.60, 0.266, 0.238]], { arc: [-0.335, 0.335], folds: 8, amp: 0.07, seg: 36, color: INDIGO, chunk: 21, skin: S.robe, phase: 1 });
+  skirt(k, [[1.02, 0.172, 0.134], [0.90, 0.220, 0.182], [0.72, 0.272, 0.240], [0.60, 0.304, 0.276]], { arc: [-0.335, 0.335], folds: 8, amp: 0.045, seg: 36, color: INDIGO, chunk: 21, skin: S.robe, phase: 1 });
   // the long stole down the front with a glowing column of signs
   for (const s of [1, -1]) { b.add(twoSided(patch(3, 16, (u, v) => [(0.020 + u * 0.062 + v * 0.018) * s, 1.005 - v * 0.80, 0.142 + 0.175 * Math.pow(v, 0.8) - u * 0.012 + 0.006 * sin(v * 14 + s)], s < 0), 0.005), { mat: 0, chunk: 21, color: DEEP, skin: S.robe }); b.add(patch(1, 12, (u, v) => [(0.036 + u * 0.024 + v * 0.016) * s, 0.94 - v * 0.62, 0.166 + 0.160 * Math.pow(0.08 + v * 0.8, 0.8)], s < 0), { mat: 6, chunk: 29, color: RUNE, skin: S.robe }); }
   belt(k, { y: 1.018, rx: 0.164, rz: 0.126, h: 0.020, color: 0x4a3a22, buckle: GOLD, studs: 18 }); b.add(cord([[-0.150, 1.010, 0.050], [-0.10, 0.960, 0.135], [0, 0.930, 0.170], [0.10, 0.960, 0.135], [0.150, 1.010, 0.050]], 0.0042, 5), { mat: 8, color: GOLD, bone: I.hips });

@@ -1,0 +1,6 @@
+// Frames per real second here (software renderer), same view, day and night: to compare two builds of the game. Run with --live. No verdict on real graphics cards, only old against new.
+export default async ({ page, ev, cam, log }) => {
+  await ev(`game.state.startGame(); game.economy.addGold(9999,'t'); for(const [t,x,z] of [['archer',13,46],['cannon',24,46],['mage',-24,46],['archer',-13,24]]) game.defense.place(t,{x,z},0); return 1`); const out = {}, S = +(process.env.SEC || 16);
+  const fps = async (n) => { await page.waitForTimeout(3000); const a = await ev(`return [game.frames,performance.now()]`); await page.waitForTimeout(S * 1000); const b = await ev(`return [game.frames,performance.now(),game.renderer.info.render.calls,Math.round(game.renderer.info.render.triangles/1000)]`); out[n] = { fps: +((b[0] - a[0]) / (b[1] - a[1]) * 1000).toFixed(2), calls: b[2], k: b[3] }; };
+  await cam([78, 62, 108, 0, 10, 18]); await fps('day'); await ev(`for(let i=0;i<60;i++) game.enemies.spawn('infantry',{x:(i%12)*2-12,z:62+Math.floor(i/12)*3},{lane:'center'}); game.world.env.target=1; game.world.env.night=1; return 1`); await cam([40, 40, 110, 0, 6, 50]); await fps('night60'); log('COST ' + JSON.stringify(out));
+};

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { start, finish, head, brows, lock, hand, limbs, legPlate, armPlate, pauldron, plate, skirt, belt, cape, fur, ring, loft, loftZ, patch, twoSided, ball, bevelBox, bladeShape, pipe, cord, rivet, pouch, torsoRows, TAU } from './parts.js';
-import { greatWeapon, armourOver, accessory, relic } from './gear.js';
+import { greatWeapon, armourOver, replaces, accessory, relic } from './gear.js';
 // THE WARLORD — a broad old soldier in blackened plate, bronze and dark red. Wolf helm with a horsehair crest, wolfskin over the shoulders, a scar through the left eye.
 const RED = 0x6b1418, DRED = 0x3d0d10, BRONZE = 0xb07a3a, IRON = 0x74777f, IRON2 = 0x565961, LEATHER = 0x3a2418, SKIN = 0xa9765a, HAIR = 0x35271e;
 export const LOOK = { scale: 1.34, aura: 0xff4a1c, trim: 0xc08a45, face: [0.55, 1, 1, 0], lip: 0x744036, style: 'great' };
@@ -13,7 +13,7 @@ export function build(gear) {
   skirt(k, [[1.00, 0.186, 0.146], [0.90, 0.212, 0.176], [0.78, 0.232, 0.200], [0.665, 0.244, 0.214]], { mat: 1, chunk: 1, color: 0x8d9097, amp: 0.03 });
   // --- breastplate: black iron, bronze keel, laced at the flanks
   const bp = [[1.035, 0.186, 0.150, 0.004, 2.4], [1.10, 0.190, 0.156, 0.010, 2.4], [1.18, 0.206, 0.172, 0.018, 2.3], [1.27, 0.230, 0.190, 0.022, 2.3], [1.35, 0.238, 0.182, 0.014, 2.4], [1.415, 0.212, 0.150, 0.002, 2.4], [1.452, 0.168, 0.126, -0.004, 2.2]], keel = (u) => 1 + 0.085 * Math.exp(-(((u - 0.5) / 0.042) ** 2));
-  plate(b, bp, { arc: [0.235, 0.765], seg: 34, color: IRON, chunk: 3, skin: S.torso, trimColor: BRONZE, trim: 0.008, mod: keel }); plate(b, bp, { arc: [-0.245, 0.245], seg: 28, color: IRON2, chunk: 3, skin: S.torso, trimColor: BRONZE, trim: 0.007 });
+  if (!replaces(gear.armour)) { plate(b, bp, { arc: [0.235, 0.765], seg: 34, color: IRON, chunk: 3, skin: S.torso, trimColor: BRONZE, trim: 0.008, mod: keel }); plate(b, bp, { arc: [-0.245, 0.245], seg: 28, color: IRON2, chunk: 3, skin: S.torso, trimColor: BRONZE, trim: 0.007 }); }
   // chased bronze plackart and collar straps
   plate(b, [[1.040, 0.193, 0.158, 0.004, 2.4], [1.11, 0.198, 0.164, 0.010, 2.4], [1.175, 0.211, 0.178, 0.018, 2.3]], { arc: [0.30, 0.70], seg: 26, color: BRONZE, mat: 8, chunk: 20, skin: S.torso, trimColor: 0xd8a860, mod: keel });
   { const g = patch(22, 6, (u, v) => { const a = (u - 0.5) * 2, w = (1 - a * a); const yy = 1.30 + 0.085 * v * w + 0.055 * Math.abs(a) * 0.8, r = 0.232, sx = a * 0.150; return [sx, yy, Math.sqrt(Math.max(0, 1 - (sx / r) ** 2)) * 0.196 + 0.022 + 0.010 * w * sin(PI * v)]; }); b.add(g, { mat: 8, chunk: 20, color: BRONZE, skin: S.torso }); }
@@ -34,9 +34,9 @@ export function build(gear) {
   for (let i = 0; i < 4; i++) b.add(loft([[0, 0, 0, 0.021, 0.021], [0, 0.030, 0, 0.013, 0.013], [0, 0.088 - i * 0.010, 0, 0.0012]], 8), { mat: 8, color: BRONZE, pos: [x + 0.052 + i * 0.030, 1.505 - i * 0.034, 0.066 - i * 0.004], rot: [0.55, 0, -0.45 - i * 0.24], bone: I.uaL });
   // --- wolfskin mantle and cloak
   const loop = []; for (let i = 0; i <= 26; i++) { const a = -0.36 + (i / 26) * 0.72, w = a * TAU - PI / 2; loop.push([cos(w) * 0.232, 1.462 + 0.022 * cos(a * TAU) - 0.02 * Math.abs(a) * 2, sin(w) * 0.150 - 0.012]); }
-  b.add(pipe(loop, (u) => 0.040 * (0.55 + 0.45 * sin(PI * u)), 10, { flat: 0.72 }), { mat: 7, color: 0x4a3a2c, skin: S.spine }); fur(k, loop, { len: 0.105, r: 0.0125, color: 0x54412f, tint: 0.42, n: 56, layers: 3, droop: 0.55, skin: S.spine, center: [0, 1.46, 0.0] });
+  b.add(pipe(loop, (u) => 0.040 * (0.55 + 0.45 * sin(PI * u)), 10, { flat: 0.72 }), { mat: 7, color: 0x4a3a2c, skin: S.spine }); fur(k, loop, { len: 0.105, r: 0.0125, color: 0x54412f, tint: 0.42, n: 43, layers: 3, droop: 0.55, skin: S.spine, center: [0, 1.46, 0.0] });
   { for (const s of [1, -1]) { b.add(ball([0.026, 0.026, 0.013], 12, 8), { mat: 8, chunk: 20, color: BRONZE, pos: [0.105 * s, 1.440, 0.142], skin: S.spine }); } b.add(cord([[0.105, 1.436, 0.150], [0.05, 1.408, 0.180], [0, 1.400, 0.188], [-0.05, 1.408, 0.180], [-0.105, 1.436, 0.150]], 0.0065, 6), { mat: 8, color: BRONZE, skin: S.spine }); }
-  cape(k, { len: 0.16, color: RED, lining: DRED, w: 1.18, y0: 1.455, folds: 6, amp: 0.10, arc: 0.265, spread: 1.15, rag: 0.05, seg: 34, rows: 14 });
+  cape(k, { len: 0.16, color: RED, lining: DRED, w: 1.18, y0: 1.455, folds: 6, amp: 0.10, arc: 0.265, spread: 1.15, rag: 0.05, seg: 30, rows: 13 });
   // --- head
   head(k, { skin: SKIN, eye: 0x5a7a86, face: { jaw: 1.14, chin: 1.25, brow: 1.55, nose: 1.06, noseW: 1.15, cheek: 1.1, lips: 0.85, gaunt: 1.0, age: 1.3 }, lid: -0.20, covered: true, ears: false }); brows(k, { color: 0x2a1e17, w: 0.0056, tilt: -0.006 });
   for (let i = 0; i < 32; i++) { const a = (i / 31) * 2 - 1, th = a * 1.42, r = 0.070, side = Math.abs(a), y0 = 1.602 + 0.052 * side * side + (i % 3) * 0.004, len = (0.125 - 0.055 * side) * (0.85 + 0.3 * ((i * 7) % 5) / 5), sx = sin(th) * (r + 0.004), sz = cos(th) * 0.083 + 0.006; b.add(lock([[sx * 0.96, y0, sz * 0.97], [sx * 1.05, y0 - len * 0.35, sz * 1.10], [sx * 0.86, y0 - len * 0.75, sz * 1.10], [sx * 0.62, y0 - len, sz * 1.05]], 0.0125, 0.6, 5, 2), { mat: 7, colorFn: (() => { const c = new THREE.Color(HAIR).lerp(new THREE.Color(0x8a8078), i % 5 === 0 ? 0.55 : (i % 7) * 0.04); return () => c; })(), skin: () => [I.jaw, I.head, 0.8] }); }
@@ -44,7 +44,7 @@ export function build(gear) {
   b.add(cord([[0, 1.560, 0.090], [0, 1.515, 0.106], [0, 1.470, 0.116], [0, 1.430, 0.118]], (u) => 0.0225 * (1 - 0.55 * u) * (0.88 + 0.12 * cos(u * 40)), 8), { mat: 7, color: HAIR, skin: () => [I.jaw, I.chest, 0.55] }); b.add(loft([[0, 0, 0, 0.0155], [0, 0.007, 0, 0.018], [0, 0.020, 0, 0.018], [0, 0.027, 0, 0.0145]], 10), { mat: 8, color: BRONZE, pos: [0, 1.452, 0.1165], skin: () => [I.jaw, I.chest, 0.45] });
   helm(k);
   // --- what the armoury adds
-  if (gear.armour) armourOver(k, gear.armour, rows.bind(null), { y0: 2, y1: 7, scale: 1.2, shoulder: false }); if (gear.accessory) accessory(k, gear.accessory); if (gear.relic) relic(k, gear.relic);
+  if (gear.armour) armourOver(k, gear.armour, (g) => [bp[0], ...bp].map((r) => [r[0], r[1] + g - 0.018, r[2] + g - 0.018, r[3], r[4]]), { y0: 1, y1: 8, scale: 1.2, shoulder: false }); if (gear.accessory) accessory(k, gear.accessory); if (gear.relic) relic(k, gear.relic);
   greatWeapon(b, I.wpn, [-x, 0.815, 0], gear.weapon || { shape: 'greatsword', color: 0xc6c9cf, glow: null });
   return finish(k);
 }
