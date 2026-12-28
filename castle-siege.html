@@ -49892,6 +49892,7 @@ float hGlyph(vec2 f, float r){ float d=hSeg(f,vec2(0.,-.36),vec2(0.,.36)); float
       this._dirty();
     }
   };
+  var GLSL_FXV = GLSL_FX.replace("uniform highp sampler2D tDepth; uniform vec3 uDepthP;", "").replace(/float sceneZ[\s\S]*?\}\n/, "");
   var VARY = "varying vec3 vP,vN; varying vec2 vU; varying vec4 vC,vK,vD; varying float vZ,vQ;";
   function shellMaterial() {
     return new ShaderMaterial({
@@ -49902,7 +49903,7 @@ float hGlyph(vec2 f, float r){ float d=hSeg(f,vec2(0.,-.36),vec2(0.,.36)); float
       ...PREMULT,
       vertexShader: (
         /* glsl */
-        `${HEAD}${GLSL_FX.replace("uniform highp sampler2D tDepth; uniform vec3 uDepthP;", "").replace(/float sceneZ[\s\S]*?\}\n/, "")}
+        `${HEAD}${GLSL_FXV}
     attribute vec4 iA,iB,iC,iD; ${VARY}
     void main(){ gl_Position=vec4(2.,2.,2.,1.); float age=uTime-iC.y; if(iA.w<=0.||age<0.||age>=iC.z) return; float u=position.x,v=position.y,k=iC.x,q=clamp(age/iC.z,0.,1.),R=iA.w,H=iD.y,a=u*6.2831853; vec3 p=vec3(0.),N=vec3(sin(a),0.,cos(a)); bool ground=false;
       if(k<.5){ float g=1.-pow(1.-q,2.4),r=R*(.10+.90*g),n=textureLod(uNoiseTex,vec2(u*2.,iC.w+age*.35),0.).r,h=H*sin(3.1416*min(1.,.12+q*.95))*(.45+1.1*n); p=vec3(sin(a)*(r+v*h*.45),v*h,cos(a)*(r+v*h*.45)); ground=true; }
@@ -49912,14 +49913,14 @@ float hGlyph(vec2 f, float r){ float d=hSeg(f,vec2(0.,-.36),vec2(0.,.36)); float
       else if(k<4.5){ float w=R*(.35+.65*smoothstep(0.,.18,q))*(1.-.5*smoothstep(.7,1.,q)); p=vec3(sin(a)*w,v*H-.3,cos(a)*w); }
       else if(k<5.5){ float e=(v-.5)*3.1415926; N=vec3(sin(a)*cos(e),sin(e),cos(a)*cos(e)); float n=textureLod(uNoiseTex,vec2(u*2.+age*.2,v+iC.w),0.).r; p=N*R*iD.z*(.94+.14*n); }
       else { float c=floor(u*46.),f=hash11(c+iC.w*91.),g=smoothstep(0.,.10+.10*f,q)*(1.-smoothstep(.86,1.,q)); float s=1.-abs(fract(u*46.)-.5)*1.5; p=vec3(sin(a),0.,cos(a))*R*(1.-.10*v*(f-.3)); p.y=v*H*g*(.35+.9*f)*mix(1.,s,v); ground=true; }
-      vec3 w=iA.xyz+p; if(ground){ float gy=terrainH(w.xz); if(abs(gy-iA.y)>3.) gy=iA.y; w.y=gy-.05+p.y; }
+      vec3 w=iA.xyz+p; if(ground){ bool high=abs(terrainH(iA.xz)-iA.y)>1.5; float gy=high&&!(k>.5&&k<1.5&&dot(p.xz,p.xz)>64.)?iA.y:terrainH(w.xz); w.y=gy-.05+p.y; }
       vP=w; vN=N; vU=vec2(u,v); vC=iB; vK=iC; vD=iD; vQ=q; vec4 vp=viewMatrix*vec4(w,1.); vZ=-vp.z; gl_Position=projectionMatrix*vp; }`
       ),
       fragmentShader: (
         /* glsl */
         `precision highp float; ${HEAD}${GLSL_FX}${VARY}
     float seg(vec2 p,vec2 a,vec2 b){ vec2 q=p-a,e=b-a; return length(q-e*clamp(dot(q,e)/dot(e,e),0.,1.)); }
-    void main(){ float dz=sceneZ()-vZ; if(dz<0.) discard; float soft=clamp(dz/.55,0.,1.),k=vK.x,q=vQ,u=vU.x,v=vU.y,age=uTime-vK.y,sd=vK.w; vec3 C=vC.rgb,V=normalize(cameraPosition-vP); vec3 c=vec3(0.); float al=0.; float fogA=1.-atmosphereAmount(vP);
+    void main(){ float dz=sceneZ()-vZ; if(dz<0.) discard; float soft=clamp(dz/.55,0.,1.),k=vK.x,q=vQ,u=vU.x,v=clamp(vU.y,0.,1.),age=uTime-vK.y,sd=vK.w; vec3 C=vC.rgb,V=normalize(cameraPosition-vP); vec3 c=vec3(0.); float al=0.; float fogA=1.-atmosphereAmount(vP);
       vec3 lit=uAmbSky*.75+uSunColor*(.35+.35*uSunDir.y);
       if(k<.5){ vec4 n=texture2D(uNoiseTex,vec2(u*7.+sd,v*.55-age*.55)),m=texture2D(uNoiseTex,vec2(u*19.,v*1.4-age*1.1+sd)); float body=smoothstep(.30,.72,n.r*.65+m.r*.45+.22*(1.-v)-v*.32); float edge=1.-smoothstep(.55,1.,v); al=body*edge*(1.-smoothstep(.55,1.,q))*.86; vec3 dirt=vec3(.30,.225,.155)*lit*(.5+.8*m.g); float hot=exp(-v*5.2)*(1.-smoothstep(.25,.85,q)); c=dirt*al+C*hot*(1.2+2.8*m.r*m.r)*(.4+n.g)+C*pow(m.b,5.)*3.*edge*(1.-q); }
       else if(k<1.5){ float r1=texture2D(uNoiseTex,vec2(u*9.+sd,age*.05)).r,r2=texture2D(uNoiseTex,vec2(u*31.,sd-age*.09)).g; float ray=pow(r1,2.2)*1.5+pow(r2,4.)*1.7; float f=pow(1.-v,1.5)*smoothstep(0.,.04,v+.02); float w=texture2D(uNoiseTex,vec2(u*14.,v*1.2-age*.8)).r; float I=(ray*f+exp(-v*16.)*.9)*(.45+.9*w)*(1.-smoothstep(.45,1.,q)); c=C*I; al=I*.12; }
@@ -49927,10 +49928,10 @@ float hGlyph(vec2 f, float r){ float d=hSeg(f,vec2(0.,-.36),vec2(0.,.36)); float
       else if(k<3.5){ float f=1.-abs(dot(normalize(vN),V)),fr=pow(max(f,0.),2.6); float e=v*1.5708; float ribs=16.; float wv=.16*sin(v*9.4+uTime*.35); float x=abs(fract(u*ribs+wv)-.5),x2=abs(fract(u*ribs-wv)-.5); float w=.012+.03*(1.-v); float line=max(1.-smoothstep(w,w+.05,.5-x),1.-smoothstep(w,w+.05,.5-x2)); float ring=0.; for(int i=0;i<3;i++){ float vv=.24+.25*float(i); ring=max(ring,1.-smoothstep(.004,.016,abs(v-vv-.012*sin(u*6.2832*ribs)))); }
         float sun=smoothstep(.86,.98,v)*(.7+.3*sin(u*6.2832*24.)); float n=texture2D(uNoiseTex,vec2(u*3.,v*.8-uTime*.06)).r; float sweep=pow(.5+.5*sin(v*7.-uTime*1.9+n*3.),6.); float I=fr*.75*(.5+.8*n)+(line*.34+ring*.42)*(.25+.9*sweep+fr*1.6)+sun*.5+exp(-dz*3.)*.5; float hit=uTime-vD.z; if(hit>=0.&&hit<.7) I+=exp(-hit*5.)*(.35+line*1.4+ring*1.2); float io=smoothstep(0.,.35,age)*(1.-smoothstep(vK.z-.7,vK.z,age)); I*=io*(gl_FrontFacing?1.:.5); I*=1.+1.6*exp(-age*4.); c=C*I; al=I*.16; soft=1.; }
       else if(k<4.5){ float f=abs(dot(normalize(vec3(vN.x,0.,vN.z)),normalize(vec3(V.x,0.,V.z)))); float n=texture2D(uNoiseTex,vec2(u*5.+sd,v*1.1-age*.7)).r,m=texture2D(uNoiseTex,vec2(u*17.,v*.35-age*.35)).g; float I=pow(f,1.7)*(.32+.75*n*n+1.1*pow(m,4.))*pow(1.-v,1.15)*(1.-smoothstep(.55,1.,q))*smoothstep(0.,.06,q); c=C*I*1.25; al=I*.12; }
-      else if(k<5.5){ float f=max(dot(normalize(vN),V),0.); vec4 n=texture2D(uNoiseTex,vec2(u*2.+age*.25,v*1.3-age*.12)); vec4 m=texture2D(uNoiseTex,vec2(u*5.-age*.4,v*3.+age*.2)); float g=smoothstep(.35,.85,n.r*.6+m.r*.5); vec3 deep=C*.55+C*C*.9; c=mix(deep,vec3(1.5,1.45,1.6),pow(f,3.)*.65+g*.35)*(.55+1.5*g); c+=C*pow(1.-f,2.)*2.2; float io=1.-smoothstep(.75,1.,q); al=.72*io*smoothstep(0.,.25,f+g*.2); c*=io; if(!gl_FrontFacing) discard; }
+      else if(k<5.5){ float f=clamp(dot(normalize(vN),V),0.,1.); vec4 n=texture2D(uNoiseTex,vec2(u*2.+age*.25,v*1.3-age*.12)); vec4 m=texture2D(uNoiseTex,vec2(u*5.-age*.4,v*3.+age*.2)); float g=smoothstep(.35,.85,n.r*.6+m.r*.5); vec3 deep=C*.55+C*C*.9; c=mix(deep,vec3(1.5,1.45,1.6),pow(f,3.)*.65+g*.35)*(.55+1.5*g); c+=C*pow(1.-f,2.)*2.2; float io=1.-smoothstep(.75,1.,q); al=.72*io*smoothstep(0.,.25,f+g*.2); c*=io; if(!gl_FrontFacing) discard; }
       else if(k<6.5){ float f=fract(u*46.),id=hash11(floor(u*46.)+sd*91.); float fac=mix(.55,1.,step(.5,f)); float n=texture2D(uNoiseTex,vec2(u*24.,v*.9+id)).r; float rim=pow(1.-abs(f-.5)*2.,.6); vec3 ice=mix(vec3(.16,.30,.46),vec3(.62,.82,.95),v*.6+n*.45)*lit*fac*1.35; float sp=pow(max(0.,texture2D(uNoiseTex,vec2(u*60.,v*4.)).b),8.)*2.; c=ice*.85+C*(.18+.75*exp(-v*5.)*exp(-age*1.2)+sp*.35); al=.80*(1.-smoothstep(.88,1.,q))*(.65+.35*rim); c*=al; }
       else { float t=1.-abs(u-.5)*2.; float n=texture2D(uNoiseTex,vec2(u*2.4+sd,v*.6-age*1.5)).r; float e=exp(-pow((v-.12)*9.,2.)); float I=(e*1.7+smoothstep(0.,.6,(1.-v)+(n-.75)*1.2)*.42)*smoothstep(0.,.3,t)*(1.-smoothstep(.45,1.,q)); c=C*I+vec3(e*e*.6*t); al=I*.14; }
-      float A=vC.a*fogA*soft; gl_FragColor=vec4(c*A,al*A); ${TAIL} }`
+      float A=vC.a*fogA*soft*smoothstep(.4,3.2,vZ); gl_FragColor=vec4(c*A,al*A); ${TAIL} }`
       )
     });
   }
@@ -49943,18 +49944,18 @@ float hGlyph(vec2 f, float r){ float d=hSeg(f,vec2(0.,-.36),vec2(0.,.36)); float
       ...PREMULT,
       vertexShader: (
         /* glsl */
-        `${HEAD}
-    attribute vec4 iA,iB,iC,iD; varying vec3 vW; varying vec4 vA,vB,vC,vD;
-    void main(){ gl_Position=vec4(2.,2.,2.,1.); vW=vec3(0.); vA=iA; vB=iB; vC=iC; vD=iD; if(iA.w<=0.||uTime>=iC.y+iC.z||uTime<iC.y) return; vW=iA.xyz+position*vec3(iA.w*1.03,iA.w*.45+1.6,iA.w*1.03); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`
+        `${HEAD}${GLSL_FXV}
+    attribute vec4 iA,iB,iC,iD; varying vec3 vW; varying vec4 vA,vB,vC,vD; varying float vHigh;
+    void main(){ gl_Position=vec4(2.,2.,2.,1.); vW=vec3(0.); vHigh=step(1.5,abs(terrainH(iA.xz)-iA.y)); vA=iA; vB=iB; vC=iC; vD=iD; if(iA.w<=0.||uTime>=iC.y+iC.z||uTime<iC.y) return; vW=iA.xyz+position*vec3(iA.w*1.03,iA.w*.45+1.6,iA.w*1.03); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`
       ),
       fragmentShader: (
         /* glsl */
-        `precision highp float; ${HEAD}${GLSL_FX} varying vec3 vW; varying vec4 vA,vB,vC,vD;
+        `precision highp float; ${HEAD}${GLSL_FX} varying vec3 vW; varying vec4 vA,vB,vC,vD; varying float vHigh;
     float ln(float d,float w,float aa){ return 1.-smoothstep(w,w+aa,abs(d)); }
     float seg(vec2 p,vec2 a,vec2 b){ vec2 q=p-a,e=b-a; return length(q-e*clamp(dot(q,e)/dot(e,e),0.,1.)); }
     float starP(vec2 p,float n,float m,float r,float rot){ float d=1e3; for(int i=0;i<9;i++){ if(float(i)>=n) break; float a=rot+6.28318*float(i)/n,b=rot+6.28318*(float(i)+m)/n; d=min(d,seg(p,r*vec2(cos(a),sin(a)),r*vec2(cos(b),sin(b)))); } return d; }
     void main(){ float z=sceneZ(); vec3 ray=vW-cameraPosition,fw=-vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]),P=cameraPosition+ray*(z/dot(ray,fw)); vec2 q=P.xz-vA.xz; float R=vA.w,r=length(q)/R; if(r>=1.) discard;
-      float flatY=vA.y,hh=terrainH(P.xz); if(abs(hh-flatY)>3.) hh=flatY; float sl=abs(terrainH(P.xz+vec2(1.2,0.))-terrainH(P.xz))+abs(terrainH(P.xz+vec2(0.,1.2))-terrainH(P.xz)); float on=1.-smoothstep(.45+sl*.6,.9+sl,abs(P.y-hh)); if(on<=0.) discard;
+      float hh=vHigh>.5?vA.y:terrainH(P.xz); float sl=abs(terrainH(P.xz+vec2(1.2,0.))-terrainH(P.xz))+abs(terrainH(P.xz+vec2(0.,1.2))-terrainH(P.xz)); float on=1.-smoothstep(.45+sl*.6,.9+sl,abs(P.y-hh)); if(on<=0.) discard;
       float k=vC.x,age=uTime-vC.y,u=age/vC.z,sd=vC.w,aa=clamp(z*.0016/R,.0015,.02),a=atan(q.y,q.x); vec2 p=q/R; vec4 n=texture2D(uNoiseTex,q*.13+sd); float I=0.,al=0.; vec3 C=vB.rgb,c=vec3(0.); float fade=1.-smoothstep(.80,1.,u),in1=smoothstep(0.,.35/max(vC.z,.35),u);
       if(k<.5){ // star chart: rings, hours, constellations that light up one after another
         float t=uTime*.22,drawn=clamp(age*1.9,0.,1.); float sweep=smoothstep(0.,.05,drawn*6.4-(a+3.1416)); I=(ln(r-.95,.006,aa)+ln(r-.90,.0025,aa)+ln(r-.62,.004,aa)+ln(r-.30,.003,aa))*sweep; float tk=abs(fract((a+t*.4)/6.28318*48.)-.5)*2.; I+=step(.90,r)*step(r,.95)*(1.-smoothstep(.12,.2,1.-tk))*.9; float tk2=abs(fract((a-t)/6.28318*12.)-.5)*2.; I+=step(.62,r)*step(r,.68)*(1.-smoothstep(.10,.16,1.-tk2));
