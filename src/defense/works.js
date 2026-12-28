@@ -22,7 +22,7 @@ export function createWorks(game, garrison, towers) {
   // ------------------------------------------------------------------ crews
   function hire() {
     const def = STRUCTURES.repair, k = crews.length, c = { uid: nextId(), kind: 'worker', type: 'repair', team: 'defender', name: def.name, def, levels: { speed: 0 }, invested: def.cost, alive: true, hp: MASON_HP * 2, maxHp: MASON_HP * 2, position: new THREE.Vector3(), height: 2.2, radius: 0.9, members: [], target: null, spots: null, plan: rand(0, 0.4), repaired: 0 };
-    for (let i = 0; i < 2; i++) { const slot = garrison.alloc('mason'), m = { uid: nextId(), kind: 'worker', type: 'mason', team: 'defender', crew: c, slot, i, position: new THREE.Vector3(), hp: MASON_HP, maxHp: MASON_HP, armor: 0, radius: 0.45, height: 2.1, alive: true, yaw: 0, v: 0, ph: Math.random() * 6, work: 0, cyc: i * 0.5, vx: 0, vz: 0, tx: 0, tz: 0, think: 0, dead: 0, hurt: 0 };
+    for (let i = 0; i < 2; i++) { const slot = garrison.alloc('mason'), m = { uid: nextId(), kind: 'worker', type: 'mason', team: 'defender', crew: c, slot, i, position: new THREE.Vector3(), hp: MASON_HP, maxHp: MASON_HP, armor: 0, radius: 0.45, height: 2.1, alive: true, yaw: 0, v: 0, work: 0, cyc: i * 0.5, vx: 0, vz: 0, tx: 0, tz: 0, think: 0, dead: 0, hurt: 0 };
       m.aimPoint = (o) => o.set(m.position.x, m.position.y + 1.3, m.position.z); m.onDamage = () => { m.hurt = 1; }; m.onDeath = () => { m.dead = 1e-3; game.audio.play('death', m.position, { volume: 0.7 }); game.fx.spawn('hit', _p.copy(m.position).setY(m.position.y + 1.2), {}); }; spawnAt(m, k * 2 + i); c.members.push(m); }
     c.position.copy(c.members[0].position); crews.push(c); bus.emit(EV.STRUCT_PLACED, { structure: c }); return c;
   }
@@ -63,14 +63,14 @@ export function createWorks(game, garrison, towers) {
       if ((m.think -= h) <= 0) { m.think = 0.25; const e = danger(p.x, p.z, m.fleeing ? 8 : 5, false); m.fleeing = !!e; m.spot = c.spots && !e ? c.spots[m.i] : null; if (e && hyp(m.home[0] - p.x, m.home[1] - p.z) < 3) { const dx = p.x - e.position.x, dz = p.z - e.position.z, l = hyp(dx, dz) || 1, q = nav().nearestFree(p.x + (dx / l) * 7, p.z + (dz / l) * 7); m.gx = q[0]; m.gz = q[1]; } else { m.gx = m.spot ? m.spot.x : m.home[0]; m.gz = m.spot ? m.spot.z : m.home[1]; } const w = route(m, m.gx, m.gz); m.tx = w.x; m.tz = w.z; }
       const gd = hyp(m.gx - p.x, m.gz - p.z), arrived = gd < 0.45, dx = m.tx - p.x, dz = m.tz - p.z, d = hyp(dx, dz), sp = arrived || d < 0.05 ? 0 : (m.fleeing ? 4.7 : 3.1) * Math.min(1, 0.35 + d * 0.8);
       const k = Math.min(1, h * 9); m.vx += ((d > 0.05 ? (dx / d) * sp : 0) - m.vx) * k; m.vz += ((d > 0.05 ? (dz / d) * sp : 0) - m.vz) * k; p.x += m.vx * h; p.z += m.vz * h; const n = nav(); if (n && n.inited && !arrived) n.resolve(p, 0.36); p.y += (world.heightAt(p.x, p.z) - p.y) * Math.min(1, h * 14);
-      const v = hyp(m.vx, m.vz); m.v = v; m.ph += v * h * 2.35; if (arrived && m.spot) m.yaw = angleLerp(m.yaw, Math.atan2(m.spot.fx - p.x, m.spot.fz - p.z), Math.min(1, h * 7)); else if (v > 0.3) m.yaw = angleLerp(m.yaw, Math.atan2(m.vx, m.vz), Math.min(1, h * 9));
+      const v = hyp(m.vx, m.vz); m.v = v; if (arrived && m.spot) m.yaw = angleLerp(m.yaw, Math.atan2(m.spot.fx - p.x, m.spot.fz - p.z), Math.min(1, h * 7)); else if (v > 0.3) m.yaw = angleLerp(m.yaw, Math.atan2(m.vx, m.vz), Math.min(1, h * 9));
       const busy = arrived && m.spot && c.target; m.work += ((busy ? 1 : 0) - m.work) * Math.min(1, h * 7); if (busy && m.work > 0.5) { const a = m.cyc; m.cyc = (m.cyc + h / SWING) % 1; if (a < 0.62 && m.cyc >= 0.62) strike(c, m); }
     }
     c.hp = hp; const a = c.members[0].alive ? c.members[0] : c.members[1]; c.position.copy(a.position);
   }
   function drawMason(m) {
-    if (m.slot < 0) return; const p = m.position; if (m.alive) { garrison.mason(m.slot, p.x, p.y, p.z, m.yaw, clamp(m.v / 3), m.ph, m.work, m.cyc, time); garrison.fx(m.slot, m.hurt, 0); return; }
-    const q = clamp(m.dead / 0.75), fall = q * q * (3 - 2 * q); garrison.mason(m.slot, p.x, p.y + 0.1 * fall, p.z, m.yaw, 0, m.ph, 0, 0, 0); garrison.crowd.setRoot(m.slot, p.x, p.y + 0.16 * fall, p.z, m.yaw, 1.18, -1.5 * fall, 0); garrison.fx(m.slot, 0, clamp((m.dead - 4) / 2));
+    if (m.slot < 0) return; const p = m.position; if (m.alive) { garrison.mason(m.slot, p.x, p.y, p.z, m.yaw, m.work, m.cyc, time); garrison.fx(m.slot, m.hurt, 0); return; }
+    garrison.fallen(m.slot, p.x, p.y, p.z, m.yaw, time, m.dead, m.i ? 'front' : 'back'); garrison.fx(m.slot, 0, clamp((m.dead - 4) / 2));
   }
 
   // ------------------------------------------------------------------ spikes

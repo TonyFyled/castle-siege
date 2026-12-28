@@ -1,3 +1,4 @@
+import { handSwing } from '@core/body.js';
 import { N, V, TAU, track, ss, sat } from './rigging.js';
 // ============================================================================
 // CLIPS — how each hero stands, walks, fights, falls and celebrates. A clip is a handful of tracks over 0..1 of its duration:
@@ -13,8 +14,8 @@ const clip = (dur, tr, o = {}) => { const out = { dur, tr: {}, fight: 1, ...o };
 const pose = (o) => { const p = new Float64Array(N); const d = { RP: [-0.8, -0.8, -0.3], LPO: [0.8, -0.8, -0.3], C: [1, 0.4], ...o }; for (const k in d) { const m = MAP[k]; for (let i = 0; i < m.length; i++) p[m[i]] = d[k][i] ?? 0; } return p; };
 const blend = (B, a, b, t) => { for (let i = 0; i < N; i++) B[i] = a[i] + (b[i] - a[i]) * t; }, over = (B, b, t) => { if (t > 0.001) for (let i = 0; i < N; i++) B[i] += (b[i] - B[i]) * t; };
 // breathing, weight shifting and looking about while nothing happens
-function alive(B, A, g, still) { const t = A.time, i = still * (1 - g * 0.75), br = sin(t * 1.65); B[V.SP] += 0.012 * br; B[V.R + 1] += 0.007 * br; B[V.L + 1] += 0.007 * br; B[V.HX] += i * 0.022 * sin(t * 0.43); B[V.HRZ] += i * -0.030 * sin(t * 0.43); B[V.SR] += i * 0.022 * sin(t * 0.43); B[V.SY] += i * 0.06 * sin(t * 0.31 + 1); B[V.LY] += i * (0.38 * sin(t * 0.33) * sat(0.4 + sin(t * 0.17)) + 0.08 * sin(t * 0.9)); B[V.LP] += i * 0.05 * sin(t * 0.52); B[V.HY] -= 0.004 * br * i; }
-function swing(B, A, right, left) { const c = cos(TAU * A.phase) * A.move, c2 = cos(2 * TAU * A.phase + 0.8) * A.move, v = min(A.v, 4); B[V.L + 2] -= c * (0.075 + 0.035 * v) * left * A.dz; B[V.L + 1] += (abs(c) * 0.03 * v * 0.5 + c2 * 0.012) * left; B[V.R + 2] += c * (0.075 + 0.035 * v) * right * A.dz; B[V.R + 1] += (abs(c) * 0.03 * v * 0.5 + c2 * 0.012) * right; }
+function alive(B, A, g, still) { const t = A.time, i = still * (1 - g * 0.75), br = sin(t * 1.65); B[V.SP] += 0.012 * br; B[V.R + 1] += 0.007 * br; B[V.L + 1] += 0.007 * br; B[V.SY] += i * 0.06 * sin(t * 0.31 + 1); B[V.LY] += i * (0.38 * sin(t * 0.33) * sat(0.4 + sin(t * 0.17)) + 0.08 * sin(t * 0.9)); B[V.LP] += i * 0.05 * sin(t * 0.52); B[V.HY] -= 0.004 * br * i; }
+function swing(B, A, right, left) { if (A.move < 0.01) return; const H = handSwing(A.phase, A.v, A.gait), m = A.move; for (let i = 0; i < 3; i++) { B[V.L + i] += H[i] * left * m; B[V.R + i] += H[3 + i] * right * m; } }
 
 const GREAT = {
   relax: pose({ R: [-0.292, -0.045, 0.205, -0.13, 0.74, -0.66], L: [0.315, -0.335, 0.05], C: [1, 0.45], B: [-0.03, -0.05, 0, -0.012, 0, -0.03], W: [0.018, 0.12] }),

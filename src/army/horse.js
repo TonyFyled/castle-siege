@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { GeoBuilder, bevelBox, loft, patch, twoSided, ball, ss, tube, makeSkeleton } from '@enemies/mesh.js';
 import { bakeWear } from '@enemies/armor.js';
+import { gait4, stride4 } from '@core/quad.js';
 // ============================================================================
 // The destrier: a barded war horse with walk, trot and gallop. Same body metres as the men (withers 1.55), facing +Z.
 //   buildHorse() → {geometry, skeleton, tris}      gallop(P, B, a) fills its pose; a.phase advances by distance / strideOf(a.v)
 //   SEAT: the rider's hips in the space of the bone `body`
 // ============================================================================
-const TAU = Math.PI * 2, { sin, cos, min, max, sqrt, atan2, acos } = Math, W = 0xffffff, mix = (a, b, t) => a + (b - a) * t, fr = (x) => x - Math.floor(x);
+const TAU = Math.PI * 2, { sin, cos, min, max, sqrt, atan2, acos } = Math, W = 0xffffff, mix = (a, b, t) => a + (b - a) * t;
 export const HORSE_BONES = [['body', null, 0, 1.2, 0], ['nk1', 'body', 0, 1.36, 0.52], ['nk2', 'nk1', 0, 1.74, 0.82], ['hd', 'nk2', 0, 2.0, 0.98], ['tl1', 'body', 0, 1.42, -0.80], ['tl2', 'tl1', 0, 1.12, -0.96],
   ...[1, -1].flatMap((s) => { const n = s > 0 ? 'L' : 'R', x = 0.165 * s; return [['f1' + n, 'body', x, 1.12, 0.46], ['f2' + n, 'f1' + n, x, 0.62, 0.48], ['f3' + n, 'f2' + n, x, 0.15, 0.45], ['h1' + n, 'body', x * 1.1, 1.16, -0.50], ['h2' + n, 'h1' + n, x * 1.1, 0.86, -0.36], ['h3' + n, 'h2' + n, x * 1.1, 0.55, -0.66], ['h4' + n, 'h3' + n, x * 1.1, 0.15, -0.62]]; })];
 export const SEAT = [0, 0.50, -0.06];
@@ -47,26 +48,26 @@ export function buildHorse() {
   const geometry = bakeWear(b.build(), { cell: 0.045 }); return { geometry, skeleton: makeSkeleton(HORSE_BONES), tris: geometry.index.count / 3 };
 }
 // ---- motion ---------------------------------------------------------------------------------------------------------
-// v is speed in body metres per second. Walk below 1.7, trot to 3.4, gallop above
-export const strideOf = (v) => (v < 1.7 ? 1.0 + 0.45 * v : v < 3.4 ? 1.77 + 0.50 * (v - 1.7) : 2.62 + 0.52 * (v - 3.4));
-const LEGS = [['h', 'L', 0, 0, 0], ['h', 'R', 0.5, 0.5, 0.14], ['f', 'L', 0.25, 0.5, 0.42], ['f', 'R', 0.75, 1.0, 0.56]]; // phase offsets at walk, trot, gallop
+// v is speed in body metres per second. The gaits are recorded (src/core/quad.js); here they are fitted to this horse's bones
+const HIP = 1.3;
+export const strideOf = (v) => stride4(v, HIP);
+const LEGS = [['f', 'L'], ['f', 'R'], ['h', 'L'], ['h', 'R']];
 // planar two-bone chain hanging down: [upper, lower] pitch (0 = straight down, + = backwards), joint bending forward
 const _r = [0, 0];
 function two(L1, L2, dy, dz) { let D = sqrt(dy * dy + dz * dz); const M = (L1 + L2) * 0.999, m = Math.abs(L1 - L2) * 1.02 + 0.02; D = D > M ? M : D < m ? m : D; const base = atan2(-dz, -dy), a = acos(max(-1, min(1, (L1 * L1 + D * D - L2 * L2) / (2 * L1 * D)))), c = acos(max(-1, min(1, (L1 * L1 + L2 * L2 - D * D) / (2 * L1 * L2)))); _r[0] = base - a; _r[1] = Math.PI - c; return _r; }
-export function gallop(P, B, a) {
-  P.fill(0); const v = a.v, t = a.time, m = a.move, wt = ss(1.5, 2.0, v), tg = ss(3.0, 3.8, v), ph = a.phase, S = strideOf(v), beta = mix(mix(0.62, 0.46, wt), 0.30, tg), set = (n, i, x) => { P[B[n] * 6 + i] = x; };
-  const rear = a.rear || 0, g1 = sin(TAU * ph + 0.9), bob = m * (mix(0.012 * cos(2 * TAU * ph), 0.045 * cos(2 * TAU * ph + 0.5), wt) * (1 - tg) + tg * 0.07 * sin(TAU * ph - 0.4)), pit = m * tg * 0.10 * g1 - rear * 0.75, by = -0.015 + bob + 0.004 * sin(t * 1.3) + rear * 0.30, bz = rear * -0.12;
-  set('body', 4, by); set('body', 0, pit); set('body', 5, bz); set('body', 2, m * 0.018 * sin(TAU * ph) * (1 - tg)); const cb = cos(pit), sb = sin(pit);
+export function gallop(P, B, a, h = 0) {
+  P.fill(0); const t = a.time, m = a.move, Q = gait4(a, 'horse', HIP, strideOf(a.v), h), set = (n, i, x) => { P[B[n] * 6 + i] = x; }, rear = a.rear || 0;
+  const pit = (Q.hy - Q.cy) * (0.8 + 0.7 * Q.run) + (Q.hp + Q.cp) * 0.3 - rear * 0.75, by = -0.015 + (Q.hy + Q.cy) * 0.5 + 0.004 * sin(t * 1.3) + rear * 0.30, bz = rear * -0.12;
+  set('body', 4, by); set('body', 0, pit); set('body', 5, bz); set('body', 1, (Q.hw + Q.cw) * 0.35); set('body', 2, (Q.hr + Q.cr) * 0.4 - a.cx * 0.35 * m); const cb = cos(pit), sb = sin(pit);
   // the neck works against the body, the head stays quiet; a resting horse lowers its head now and then
-  const nod = m * mix(0.07 * sin(2 * TAU * ph), 0.10 * g1, tg), graze = (1 - m) * (1 - a.guard) * ss(0.35, 0.9, sin(t * 0.21 + a.seed * 9)), turn = a.cx * 0.8 + (1 - m) * 0.12 * sin(t * 0.43 + a.seed * 4); set('nk1', 0, 0.10 + 0.18 * tg - pit * 0.6 + nod + graze * 0.35); set('nk2', 0, 0.02 + 0.12 * tg - nod * 0.6 + graze * 0.25); set('hd', 0, -0.08 - 0.10 * tg - pit * 0.4 + nod * 0.3 - graze * 0.2 + 0.05 * sin(t * 2.3) * (1 - m)); set('nk1', 1, turn * 0.5); set('nk2', 1, turn * 0.5); set('hd', 1, turn * 0.4);
-  set('tl1', 0, 0.10 + 0.45 * tg * m + 0.05 * sin(t * 1.1)); set('tl1', 1, 0.16 * sin(t * 1.7 + a.seed * 5)); set('tl2', 0, 0.10 + 0.35 * tg * m + m * 0.1 * sin(2 * TAU * ph)); set('tl2', 2, 0.14 * sin(t * 1.7 + a.seed * 5 - 0.8));
-  for (const [k, sd, o0, o1, o2] of LEGS) {
-    const fore = k === 'f', off = mix(mix(o0, o1, wt), o2, tg), f = fr(ph - off + 1), sbt = S * beta; let z, y = 0, sw = 0, st = 1, q; if (f < beta) { q = f / beta; z = sbt * (0.5 - q); st = q; } else { q = (f - beta) / (1 - beta); z = mix(-sbt * 0.5, sbt * 0.5, q - sin(TAU * q) * 0.12); sw = sin(Math.PI * q); y = sw * mix(mix(0.13, 0.20, wt), 0.34, tg) * (fore ? 1 : 0.8); st = -1; }
-    z *= m; y *= m; sw *= m; const gz = (fore ? 0.45 : -0.62) + z, slope = max(-0.3, min(0.3, a.gz * gz + a.gx * (sd === 'L' ? 0.17 : -0.17)));
-    // hoof pitch: heel up at push-off, toe reaching before landing. Then the fetlock target, turned into the frame of the trunk
-    const lift = st >= 0 ? 0.55 * ss(0.72, 1, st) * m : 0.9 * sw, wy = 0.15 + y + slope + 0.05 * lift + (fore ? rear * 0.75 : 0) - (1.2 + by), wz = gz + rear * 0.12 + 0.02 * lift - bz, ty = wy * cb + wz * sb, tz = wz * cb - wy * sb;
-    if (fore) { const r = two(0.5004, 0.471, ty + 0.08, tz - 0.46), u = r[0], l = r[1]; set('f1' + sd, 0, u + 0.040); set('f2' + sd, 0, l - 0.1037); set('f3' + sd, 0, lift * 1.1 + rear * 1.2 - (u + l) + 0.0637 - pit); }
-    else { const can = -0.10 + 0.55 * sw + (st >= 0 ? mix(-0.10, 0.42, st) : mix(0.42, -0.10, ss(0, 0.9, q))) * m - pit * 0.5, r = two(0.331, 0.4314, ty + 0.402 * cos(can) + 0.04, tz + 0.402 * sin(can) + 0.50), u = r[0], l = r[1]; set('h1' + sd, 0, u + 0.4366); set('h2' + sd, 0, l - 1.2056); set('h3' + sd, 0, can - (u + l) + 0.8687); set('h4' + sd, 0, lift * 0.9 - can - 0.0997 - pit); }
+  const graze = (1 - m) * (1 - a.guard) * ss(0.35, 0.9, sin(t * 0.21 + a.seed * 9)), turn = a.cx * 0.8 + (1 - m) * 0.12 * sin(t * 0.43 + a.seed * 4), nk = Q.np - pit * 0.9; set('nk1', 0, 0.08 + 0.10 * Q.run * m + nk * 0.45 + graze * 0.35); set('nk2', 0, 0.01 + 0.04 * Q.run * m + nk * 0.55 + graze * 0.25); set('hd', 0, -0.08 - 0.06 * Q.run * m + (Q.dp - Q.np) * 0.6 - graze * 0.2 + 0.05 * sin(t * 2.3) * (1 - m)); set('nk1', 1, turn * 0.5); set('nk2', 1, turn * 0.5); set('hd', 1, turn * 0.4);
+  set('tl1', 0, 0.10 + 0.40 * Q.run * m - Q.t1 * 0.5 * Q.trot + 0.05 * sin(t * 1.1)); set('tl1', 1, 0.16 * sin(t * 1.7 + a.seed * 5) + a.cx * 0.3); set('tl2', 0, 0.10 + 0.30 * Q.run * m + m * 0.10 * sin(2 * TAU * a.phase)); set('tl2', 2, 0.14 * sin(t * 1.7 + a.seed * 5 - 0.8));
+  for (let i = 0; i < 4; i++) {
+    const [k, sd] = LEGS[i], L = Q.leg[i], fore = i < 2, gz = (fore ? 0.45 : -0.62) + L.z, slope = max(-0.3, min(0.3, a.gz * gz + a.gx * (sd === 'L' ? 0.17 : -0.17))), lift = max(-0.35, min(1.5, L.p));
+    // the fetlock, turned into the frame of the trunk
+    const wy = 0.15 + L.y + slope + 0.05 * max(0, lift) + (fore ? rear * 0.75 : 0) - (1.2 + by), wz = gz + rear * 0.12 + 0.02 * lift - bz, ty = wy * cb + wz * sb, tz = wz * cb - wy * sb;
+    if (fore) { const r = two(0.5004, 0.471, ty + 0.08, tz - 0.46), u = r[0], l = r[1]; set('f1' + sd, 0, u + 0.040); set('f2' + sd, 0, l - 0.1037); set('f3' + sd, 0, lift + rear * 1.2 - (u + l) + 0.0637 - pit); }
+    else { const can = -0.10 * (1 - m) + m * 0.14 + L.can * 0.85 - pit * 0.5, r = two(0.331, 0.4314, ty + 0.402 * cos(can) + 0.04, tz + 0.402 * sin(can) + 0.50), u = r[0], l = r[1]; set('h1' + sd, 0, u + 0.4366); set('h2' + sd, 0, l - 1.2056); set('h3' + sd, 0, can - (u + l) + 0.8687); set('h4' + sd, 0, lift * 0.9 - can - 0.0997 - pit); }
   }
 }
 // falls on its side; t 0..1, side +-1

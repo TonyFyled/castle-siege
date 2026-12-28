@@ -83,7 +83,7 @@ export class Unit {
     else if (this.big) this.sys.siege.wreck(this, src, info);
     else if (A) {
       const area = info && info.area && info.type !== 'frost', hz = A.a.hz, burnt = info && (info.type === 'fire' || info.type === 'lightning'), f = area ? rnd(4, 7) : rnd(0.4, 1.6); A.a.clip = null; A.char = burnt ? 0.85 : A.char; const kind = area ? (hz < 0 ? 'back' : 'front') : Math.random() < 0.28 ? 'side' : hz < 0.2 ? 'back' : 'front';
-      this.sys.stage.corpse(A, { kind, vx: this.kx * 0.6 + this.dx * f, vz: this.kz * 0.6 + this.dz * f, vy: area ? rnd(3, 5.5) : wasRoute || this.air || this.fly > 0 || this.hopY > 0 ? 0.5 : 0, dur: this.def.fall || (this.like === 'brute' ? 1.6 : rnd(1.1, 1.4)), hold: this.like === 'skeleton' ? 1.5 : undefined, burn: burnt });
+      this.sys.stage.corpse(A, { kind, vx: this.kx * 0.6 + this.dx * f, vz: this.kz * 0.6 + this.dz * f, vy: area ? rnd(3, 5.5) : wasRoute || this.air || this.fly > 0 || this.hopY > 0 ? 0.5 : 0, dur: this.def.fall || (this.like === 'brute' ? 1.7 : undefined), hold: this.like === 'skeleton' ? 1.5 : undefined, burn: burnt });
       if (this.like === 'skeleton') { G.fx.spawn('bonePuff', this.mid, {}); G.fx.debris('bone', this.mid, 7, { speed: 3, size: 0.16 }); this.sys.sound('skeleton', this.position, 0.1, 0.8); } else this.sys.sound(this.def.deathSound || 'death', this.position, 0.12, 0.7);
       if (this.like === 'mage') G.fx.spawn('magicBurst', this.mid, { color: 0x9a5cff });
     }

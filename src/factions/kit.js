@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { HUMAN, GeoBuilder, bevelBox, loft, patch, twoSided, dome, ball, rod, bladeShape, sword, tube, makeSkeleton, ss } from '@enemies/mesh.js';
+import { HUMAN, GeoBuilder, bevelBox, loft, patch, twoSided, dome, ball, rod, bladeShape, sword, tube, makeSkeleton, ss, toeWeights } from '@enemies/mesh.js';
 import * as man from '@enemies/soldiers.js';
 import { bakeWearSteps } from '@enemies/armor.js';
 import { makeRng } from '@core/utils.js';
@@ -19,7 +19,7 @@ export const LEFT_HAND = ['wp2', 'haL', X, 0.815, 0], JAW = ['jaw', 'head', 0, 1
 
 // spec: { bone: [width, height, depth], ... } scales the segment a bone carries, `move` shifts a joint against its parent. Feet end on the ground.
 export function reshape(g, table, spec, move = {}) {
-  const idx = {}; table.forEach((r, i) => (idx[r[0]] = i)); const n = table.length, one = [1, 1, 1], S = table.map((r) => spec[r[0]] || spec[r[0].replace(/[LR]$/, '')] || one), old = table.map((r) => [r[2], r[3], r[4]]), pos = [];
+  const idx = {}; table.forEach((r, i) => (idx[r[0]] = i)); const n = table.length, one = [1, 1, 1], like = { cv: 'chest', to: 'ft' }, S = table.map((r) => { const q = r[0].replace(/[LR]$/, ''); return spec[r[0]] || spec[q] || (like[q] && spec[like[q]]) || one; }), old = table.map((r) => [r[2], r[3], r[4]]), pos = [];
   for (let i = 0; i < n; i++) { const [name, par] = table[i], m = move[name] || (move[name.replace(/[LR]$/, '')] ? [move[name.replace(/[LR]$/, '')][0] * Math.sign(old[i][0] || 1), ...move[name.replace(/[LR]$/, '')].slice(1)] : [0, 0, 0]); if (par === null) { pos.push(old[i].map((v, k) => v + m[k])); continue; } const p = idx[par], s = S[p]; pos.push([0, 1, 2].map((k) => pos[p][k] + s[k] * (old[i][k] - old[p][k]) + m[k])); }
   const f = idx.ftL, dy = old[f][1] * S[f][1] - pos[f][1]; for (const p of pos) p[1] += dy;
   const P = g.attributes.position, N = g.attributes.normal, K = g.attributes.aSkin;
@@ -32,7 +32,7 @@ export function reshape(g, table, spec, move = {}) {
 }
 // last step of every model, spread over frames
 export function* done(B, { shape, move, cell = 0.03, reach = 5, floor = true, noise = 0, fine = 0 } = {}) {
-  yield; let g = B.b.build(); yield; if (fine) { g = refine(g, fine); yield; } let table = B.table; if (shape) table = reshape(g, table, shape, move); if (noise) lumps(g, noise); yield; yield* bakeWearSteps(g, { cell, reach, floor }); return { geometry: g, skeleton: makeSkeleton(table), tris: g.index.count / 3 };
+  yield; let g = toeWeights(B.b.build(), B.table); yield; if (fine) { g = refine(g, fine); yield; } let table = B.table; if (shape) table = reshape(g, table, shape, move); if (noise) lumps(g, noise); yield; yield* bakeWearSteps(g, { cell, reach, floor }); return { geometry: g, skeleton: makeSkeleton(table), tris: g.index.count / 3 };
 }
 // slight irregularity for flesh and hide, applied to the finished body
 function lumps(g, a) { const P = g.attributes.position, N = g.attributes.normal, M = g.attributes.aMat; for (let i = 0; i < P.count; i++) { if (M.getX(i) !== 3) continue; const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = Math.sin(x * 31 + y * 17) * Math.sin(y * 23 - z * 29) * Math.sin(z * 19 + x * 11) * a; P.setXYZ(i, x + N.getX(i) * k, y + N.getY(i) * k, z + N.getZ(i) * k); } }

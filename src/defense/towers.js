@@ -71,7 +71,7 @@ export function createTowers(game, dmg, garrison) {
       if (!m.target) { if (m.u > 0 && m.u < 0.5) m.u = Math.max(0, m.u - h * 2); else if (m.u >= 0.5) m.u = 0.7; continue; }
       if (m.ready < 0.6) continue; const u0 = m.u; m.u += h / cyc;
       if (u0 < 0.86 && m.u >= 0.86) { // loose
-        if (m.id >= 0) garrison.crowd.socket(m.id, garrison.crowd.bone.bow, _v); else toWorld(s, 0, DECK + 1.7, 0, _v); if (_v.lengthSq() < 1) toWorld(s, 0, DECK + 1.7, 0, _v);
+        if (m.id >= 0) garrison.grip(m.id, _v); else toWorld(s, 0, DECK + 1.7, 0, _v); if (_v.lengthSq() < 1) toWorld(s, 0, DECK + 1.7, 0, _v);
         game.projectiles.fire({ type: 'arrow', from: _v, target: m.target, speed: ARROW_SPEED, damage: T.stat(s, 'damage'), damageType: 'pierce', team: 'defender', source: s, inaccuracy: 0.18 }); game.audio.play('bow', _v, { volume: 0.45, pitch: rand(0.92, 1.1) }); s.shots++;
       }
       if (m.u >= 1) m.u -= 1;
@@ -85,7 +85,7 @@ export function createTowers(game, dmg, garrison) {
       m.yaw = angleLerp(m.yaw, want, 1 - Math.exp(-6 * dt)); m.pitch = damp(m.pitch, pitch, 6, dt);
       const a = (tg ? want + (j - (n - 1) / 2) * 0.62 : want) - s.yaw, tx = clamp(Math.sin(a) * 2.4, -1.75, 1.75), tz = clamp(Math.cos(a) * 2.4, -1.75, 1.75), dx = tx - m.x, dz = tz - m.z, d = Math.hypot(dx, dz), st = Math.min(d, 1.3 * dt); if (d > 0.25) { m.x += (dx / d) * st; m.z += (dz / d) * st; }
       toWorld(s, m.x, DECK, m.z, _v); if (s.dead) { m.fall += dt; m.vy -= 12 * dt; m.off = (m.off || 0) + m.vy * dt; _v.y += m.off; garrison.fx(m.id, 0, clamp(m.fall / 1.3)); } else garrison.fx(m.id, 0, s.build < 1 ? 1 - smoothstep(0.86, 1, s.build) : s.sell ? 1 : 0);
-      garrison.archer(m.id, _v.x, _v.y, _v.z, m.yaw, m.u, m.ready, m.pitch, t + s.seed * 20);
+      if (s.dead) garrison.fallen(m.id, _v.x, _v.y, _v.z, m.yaw, t, m.fall, j % 2 ? 'side' : 'back', 1.6); else garrison.archer(m.id, _v.x, _v.y, _v.z, m.yaw, m.u, m.ready, m.pitch, t);
     }
   }
   // ------------------------------------------------------------------------------------------------------------------ bombard
@@ -111,7 +111,7 @@ export function createTowers(game, dmg, garrison) {
   function drawGunners(s) {
     const g = s.gun, a = s.yaw + g.yaw, t = game.shared.uTime.value, cyc = 1 / T.stat(s, 'rate'), u = clamp(1 - s.cd / cyc), busy = s.cd > 0;
     for (let j = 0; j < s.men.length; j++) { const m = s.men[j]; if (m.id < 0) continue; const front = j === 0; const ang = a + (front ? 0.62 : Math.PI - 0.75), r = front ? 2.45 : 2.2; _v.set(s.position.x + Math.sin(ang) * r, s.position.y + 7.12, s.position.z + Math.cos(ang) * r); if (s.dead) { m.vy -= 12 / 60; m.off = (m.off || 0) + m.vy / 60; m.fall += 1 / 60; _v.y += m.off; }
-      garrison.fx(m.id, 0, s.dead ? clamp(m.fall / 1.3) : s.build < 1 ? 1 - smoothstep(0.86, 1, s.build) : s.sell ? 1 : 0); garrison.gunner(m.id, _v.x, _v.y, _v.z, front ? a + Math.PI + 0.5 : a - 0.35, front ? u : 0.95, front && busy, t + j * 3 + s.seed * 9); }
+      garrison.fx(m.id, 0, s.dead ? clamp(m.fall / 1.3) : s.build < 1 ? 1 - smoothstep(0.86, 1, s.build) : s.sell ? 1 : 0); garrison.gunner(m.id, _v.x, _v.y, _v.z, front ? a + Math.PI + 0.5 : a - 0.35, front ? u : 0.95, front && busy && !s.dead, t); }
   }
 
   // ------------------------------------------------------------------------------------------------------------------ great crossbow
@@ -135,7 +135,7 @@ export function createTowers(game, dmg, garrison) {
   function drawCrew(s) {
     const g = s.gun, a = s.yaw + g.yaw, t = game.shared.uTime.value, cyc = 1 / T.stat(s, 'rate'), u = clamp(1 - s.cd / cyc), busy = s.cd > 0;
     for (let j = 0; j < s.men.length; j++) { const m = s.men[j]; if (m.id < 0) continue; const sd = j ? 1 : -1, x = sd * 1.0, z = -2.0; _v.set(s.position.x + Math.cos(a) * x + Math.sin(a) * z, s.position.y + 6.62, s.position.z - Math.sin(a) * x + Math.cos(a) * z); if (s.dead) { m.vy -= 12 / 60; m.off = (m.off || 0) + m.vy / 60; m.fall += 1 / 60; _v.y += m.off; }
-      garrison.fx(m.id, 0, s.dead ? clamp(m.fall / 1.3) : s.build < 1 ? 1 - smoothstep(0.86, 1, s.build) : s.sell ? 1 : 0); garrison.gunner(m.id, _v.x, _v.y, _v.z, a - sd * 0.75 + (busy ? 0 : 0.2 * Math.sin(t * 0.4 + j)), 0.1 + u * 0.55, busy, t + j * 3 + s.seed * 9); }
+      garrison.fx(m.id, 0, s.dead ? clamp(m.fall / 1.3) : s.build < 1 ? 1 - smoothstep(0.86, 1, s.build) : s.sell ? 1 : 0); garrison.gunner(m.id, _v.x, _v.y, _v.z, a - sd * 0.75 + (busy ? 0 : 0.2 * Math.sin(t * 0.4 + j)), 0.1 + u * 0.55, busy && !s.dead, t); }
   }
   // ------------------------------------------------------------------------------------------------------------------ beacon: a sacred flame that mends friends and burns the unholy
   const blessing = (s) => T.stat(s, 'range') * s.def.blessing;

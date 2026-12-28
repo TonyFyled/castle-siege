@@ -5,7 +5,7 @@ A 3D castle defence game that runs in the browser. You build by day and hold the
 ![Soldiers before the gate on the first day](docs/day.jpg)
 ![Night twelve: the Orc Horde in a thunderstorm](docs/night.jpg)
 
-The whole game is one HTML file. The stone, trees, soldiers, water, fire and sound are all generated in code, so there are no model, texture or audio files to download. The only outside dependency is Three.js, which loads from a CDN.
+The whole game is one HTML file. The stone, trees, soldiers, water, fire and sound are all generated in code, so there are no model, texture or audio files to download. The way people and animals move comes from recorded animations, packed into the same file. The only outside dependency is Three.js, which loads from a CDN.
 
 ## Play
 
@@ -79,6 +79,16 @@ npm run build:file   # writes castle-siege.html
 | `src/fx` | Particles, sound, camera, water and post-processing |
 
 Balance numbers for towers and gold are in `src/core/config.js`. The strength of each night is in `src/factions/wavebook.js`.
+
+## Movement
+
+Every soldier, hero, villager, horse and beast has its own skeleton. Walks, runs, sword cuts, falls and gallops are recordings from [Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-app). `tools/motion` turns them into `src/core/motion-data.js`: where the hips, feet and hands go in each frame. The game fits that to the build of the body, its weapon, its speed and the ground under it, and a foot that stands stays where it is.
+
+To bake them again, download the Mesh2Motion animations and run `node tools/motion/bake.mjs <its folder static/assets/human/animations>`.
+
+## Credits
+
+The animations come from Mesh2Motion, whose assets are released under CC0. Three.js is MIT licensed.
 
 ## Known limits
 

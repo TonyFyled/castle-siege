@@ -65,28 +65,37 @@ export function makeSkeleton(table) {
   const idx = {}; table.forEach((r, i) => (idx[r[0]] = i));
   return table.map(([name, par, x, y, z]) => { const p = par === null ? null : table[idx[par]]; return { name, parent: p ? idx[par] : -1, pos: p ? [x - p[2], y - p[3], z - p[4]] : [x, y, z], abs: [x, y, z] }; });
 }
+// cv = shoulder blade and collar bone: it carries the arm. to = the toes: the heel lifts while they stay on the ground
 export const HUMAN = [
   ['hips', null, 0, 0.96, 0], ['spine', 'hips', 0, 1.08, 0], ['chest', 'spine', 0, 1.27, 0], ['neck', 'chest', 0, 1.495, -0.01], ['head', 'neck', 0, 1.575, 0],
-  ['uaL', 'chest', 0.205, 1.435, 0], ['faL', 'uaL', 0.205, 1.15, 0], ['haL', 'faL', 0.205, 0.895, 0],
-  ['uaR', 'chest', -0.205, 1.435, 0], ['faR', 'uaR', -0.205, 1.15, 0], ['haR', 'faR', -0.205, 0.895, 0],
-  ['thL', 'hips', 0.095, 0.93, 0], ['shL', 'thL', 0.095, 0.5, 0], ['ftL', 'shL', 0.095, 0.09, 0],
-  ['thR', 'hips', -0.095, 0.93, 0], ['shR', 'thR', -0.095, 0.5, 0], ['ftR', 'shR', -0.095, 0.09, 0],
+  ['cvL', 'chest', 0.03, 1.425, 0.01], ['uaL', 'cvL', 0.205, 1.435, 0], ['faL', 'uaL', 0.205, 1.15, 0], ['haL', 'faL', 0.205, 0.895, 0],
+  ['cvR', 'chest', -0.03, 1.425, 0.01], ['uaR', 'cvR', -0.205, 1.435, 0], ['faR', 'uaR', -0.205, 1.15, 0], ['haR', 'faR', -0.205, 0.895, 0],
+  ['thL', 'hips', 0.095, 0.93, 0], ['shL', 'thL', 0.095, 0.5, 0], ['ftL', 'shL', 0.095, 0.09, 0], ['toL', 'ftL', 0.095, 0.03, 0.125],
+  ['thR', 'hips', -0.095, 0.93, 0], ['shR', 'thR', -0.095, 0.5, 0], ['ftR', 'shR', -0.095, 0.09, 0], ['toR', 'ftR', -0.095, 0.03, 0.125],
   ['cl1', 'chest', 0, 1.44, -0.13], ['cl2', 'cl1', 0, 1.02, -0.2],
   ['wpn', 'haR', -0.205, 0.815, 0.0], ['shd', 'faL', 0.205, 1.02, 0.0],
 ];
+// footwear is modelled in one piece: whatever lies in front of the ball of the foot is handed over to the toes
+export function toeWeights(g, table) {
+  const ix = {}; table.forEach((r, i) => (ix[r[0]] = i)); const K = g.attributes.aSkin, P = g.attributes.position;
+  for (const s of ['L', 'R']) { const f = ix['ft' + s], t = ix['to' + s]; if (t === undefined) continue; const z = table[t][4], a = z * 0.76, b = z * 1.24; for (let i = 0; i < K.count; i++) if ((K.getX(i) === f || K.getY(i) === f) && P.getZ(i) > a && P.getY(i) < table[f][3] * 1.6) K.setXYZ(i, t, f, ss(a, b, P.getZ(i))); }
+  return g;
+}
 // skin weight functions for the table above. B = bone index map
 export function humanSkin(B, S = {}) {
   const hipY = S.hip ?? 0.93, kneeY = S.knee ?? 0.5, ankY = S.ankle ?? 0.09, elbY = S.elbow ?? 1.15, wrY = S.wrist ?? 0.895, k = S.k ?? 1;
   const chain = (list, y) => { for (const [a, b, y0, y1] of list) { if (y >= y1) return [a, a, 1]; if (y > y0) return [a, b, ss(y0, y1, y)]; } const e = list[list.length - 1]; return [e[1], e[1], 1]; };
   const sp = [[B.head, B.neck, 1.55 * k, 1.6 * k], [B.neck, B.chest, 1.46 * k, 1.52 * k], [B.chest, B.spine, 1.16 * k, 1.34 * k], [B.spine, B.hips, 0.98 * k, 1.13 * k]];
   const torso = [[B.chest, B.spine, 1.16 * k, 1.34 * k], [B.spine, B.hips, 0.98 * k, 1.13 * k]];
+  // the shoulder girdle: cloth, mail and plate over the shoulders ride on the collar bones
+  const girdle = (list) => (v) => { const x = Math.abs(v.x); if (B.cvL !== undefined && v.y > 1.28 * k && x > 0.07 * k && v.y < 1.52 * k) return [v.x > 0 ? B.cvL : B.cvR, B.chest, 0.8 * ss(0.07 * k, 0.19 * k, x) * ss(1.28 * k, 1.41 * k, v.y)]; return chain(list, v.y); };
   const leg = (s) => { const L = s > 0 ? [B.thL, B.shL, B.ftL] : [B.thR, B.shR, B.ftR]; return (v) => (v.y > hipY - 0.02 * k ? [B.hips, L[0], ss(hipY - 0.02 * k, hipY + 0.07 * k, v.y) * 0.7] : chain([[L[0], L[1], kneeY - 0.055 * k, kneeY + 0.055 * k], [L[1], L[2], ankY - 0.02 * k, ankY + 0.05 * k]], v.y)); };
   const arm = (s) => { const L = s > 0 ? [B.uaL, B.faL, B.haL] : [B.uaR, B.faR, B.haR]; return (v) => chain([[L[0], L[1], elbY - 0.05 * k, elbY + 0.05 * k], [L[1], L[2], wrY - 0.02 * k, wrY + 0.03 * k]], v.y); };
   // hanging skirts follow the thighs; below the knee they pick up a little of the shins
   const skirt = (v) => { if (v.y > hipY + 0.03 * k) return [B.hips, B.hips, 1]; const f = 0.5 + 0.5 * Math.max(-1, Math.min(1, v.x / (0.1 * k))); return [B.thL, B.thR, f]; };
   const robe = (v) => { if (v.y > hipY + 0.03 * k) return [B.hips, B.hips, 1]; const f = 0.5 + 0.5 * Math.max(-1, Math.min(1, v.x / (0.13 * k))); if (v.y < kneeY - 0.02 * k) { const L = v.x >= 0 ? [B.shL, B.thL] : [B.shR, B.thR]; const c = Math.min(1, Math.abs(v.x) / (0.06 * k)); return c > 0.6 ? [L[0], L[1], 0.42 * ss(kneeY, kneeY * 0.35, v.y)] : [B.thL, B.thR, f]; } return [B.thL, B.thR, f]; };
   const cloak = (v) => (v.y > 1.4 * k ? [B.chest, B.chest, 1] : v.y > 1.14 * k ? [B.cl1, B.chest, 1 - ss(1.3 * k, 1.42 * k, v.y)] : [B.cl2, B.cl1, 1 - ss(0.9 * k, 1.14 * k, v.y)]);
-  return { spine: (v) => chain(sp, v.y), torso: (v) => chain(torso, v.y), leg, arm, skirt, robe, cloak };
+  return { spine: girdle(sp), torso: girdle(torso), leg, arm, skirt, robe, cloak };
 }
 export { GeoBuilder, bevelBox, weldNormals };
 // light tube: Catmull-Rom through points, `div` spans between points, radius may taper [r0, r1]

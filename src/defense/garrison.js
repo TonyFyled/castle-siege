@@ -1,93 +1,93 @@
 import * as THREE from 'three';
-import { GeoBuilder, bevelBox, limb } from '@core/geo.js';
 import { Crowd } from '@core/crowd.js';
 import { HUMAN_SCALE } from '@core/config.js';
-import { clamp, lerp, smoothstep } from '@core/utils.js';
-import { createArmorMaterial } from '@enemies/armor.js';
+import { clamp } from '@core/utils.js';
+import { memory, follow, lower, trunk, feet, swingArm, armOf, actAt, borrow, lo, O, resetO, Ease, ss } from '@core/body.js';
+import { ARMOR_DEPTH_ALPHA } from '@enemies/armor.js';
+import { Rig } from '@enemies/rig.js';
+import { fall, fallTime } from '@enemies/anim.js';
+import { buildYeoman } from '@army/models.js';
+import { pose as soldier, twoHand } from '@army/clips.js';
+import { makeMaterial, code } from '@army/livery.js';
 // ============================================================================
-// GARRISON — bowmen, gunners and masons in the castle's blue and gold. One crowd (one draw call) with role-specific gear on its own bones.
-// Character right hand is at -X, left hand at +X, facing +Z.
+// GARRISON — bowmen and gunners on the towers, masons, and the people of the castle. They share the body, skeleton and motion of the player's own soldiers
+// (src/army), in the garrison's blue or in their own clothes. One crowd, one draw call; gear nobody carries is put away.
+//   const i = G.alloc('archer'|'gunner'|'mason'|'folk', seed)      then one call per frame:
+//   G.archer(…) G.gunner(…) G.mason(…) G.folk(i, x, y, z, yaw, act, t)  G.fallen(i, x, y, z, yaw, t, seconds since)      t is a running clock in seconds
+// The steps come from the distance really travelled, so callers only say where a man is and what he is doing.
 // ============================================================================
-const B = [['hips', -1, 0, 0.98, 0], ['spine', 0, 0, 0.1, 0], ['chest', 1, 0, 0.2, 0], ['head', 2, 0, 0.3, 0.01], ['armL', 2, 0.205, 0.2, 0], ['foreL', 4, 0, -0.29, 0], ['handL', 5, 0, -0.27, 0], ['armR', 2, -0.205, 0.2, 0], ['foreR', 7, 0, -0.29, 0], ['handR', 8, 0, -0.27, 0], ['legL', 0, 0.105, -0.04, 0], ['shinL', 10, 0, -0.44, 0], ['legR', 0, -0.105, -0.04, 0], ['shinR', 12, 0, -0.44, 0],
-  ['hatA', 3, 0, 0.13, 0], ['hatB', 3, 0, 0.13, 0], ['quiver', 2, -0.1, 0.05, -0.17], ['apron', 0, 0, 0, 0], ['bow', 6, 0, -0.07, 0], ['string', 18, 0, 0.17, 0], ['arrow', 18, 0, 0.17, 0], ['hammer', 9, 0, -0.07, 0], ['rod', 9, 0, -0.07, 0]];
-export const skeleton = B.map(([name, parent, x, y, z]) => ({ name, parent, pos: [x, y, z] }));
-const REST = {}; B.forEach(([n, p, x, y, z]) => { const q = p < 0 ? [0, 0, 0] : REST[B[p][0]].p; REST[n] = { i: B.findIndex((b) => b[0] === n), p: [q[0] + x, q[1] + y, q[2] + z] }; });
-const FAR = 6000;
-
-function build() {
-  const b = new GeoBuilder(), I = (n) => REST[n].i, at = (n, x = 0, y = 0, z = 0) => [REST[n].p[0] + x, REST[n].p[1] + y, REST[n].p[2] + z];
-  const joint = (a, c, y, w) => (v) => { const t = clamp((v.y - (y - w)) / (2 * w)); return [I(a), I(c), t]; };   // a above, c below
-  const CLOTH = 0xffffff, DARK = 0x9a9a9a, GOLD = 0xc98f35, LEATHER = 0x4a2f1b, SKIN = 0xc98f6d, WOOL = 0x57483a;
-  // torso: padded gambeson with belt, skirt split into four panels, gold hem
-  b.add(limb(0.52, [[0, 0.165, 0.125], [0.18, 0.16, 0.118], [0.45, 0.185, 0.135], [0.78, 0.205, 0.14], [0.94, 0.15, 0.115], [1, 0.07, 0.07]], 12), { pos: at('hips', 0, 0.0, 0), color: CLOTH, mat: 0, skin: (v) => { const y = v.y - 0.98; return y < 0.12 ? [I('spine'), I('hips'), clamp(y / 0.12)] : [I('chest'), I('spine'), clamp((y - 0.12) / 0.2)]; } });
-  for (let i = 0; i < 3; i++) b.add(new THREE.TorusGeometry(0.187 + i * 0.006, 0.012, 4, 14).scale(1, 0.74, 1), { pos: at('chest', 0, -0.02 + i * 0.085, 0), rot: [Math.PI / 2, 0, 0], color: DARK, mat: 0, bone: I('chest') });
-  b.add(limb(0.055, [[0, 0.178, 0.138], [1, 0.176, 0.136]], 12), { pos: at('hips', 0, 0.03, 0), color: LEATHER, mat: 2, bone: I('hips') }); b.add(bevelBox(0.07, 0.07, 0.03, 0.01), { pos: at('hips', 0, 0.06, 0.138), color: 0xd9a441, mat: 8, bone: I('hips') });
-  b.add(limb(0.36, [[0, 0.235, 0.195], [0.06, 0.232, 0.192], [0.6, 0.19, 0.15], [1, 0.168, 0.128]], 12, false), { pos: at('hips', 0, -0.31, 0), color: CLOTH, mat: 0, skin: (v) => { const t = clamp((1.0 - v.y) / 0.32) * 0.55; return [v.x > 0 ? I('legL') : I('legR'), I('hips'), t * smoothstep(0, 0.08, Math.abs(v.x))]; } });
-  b.add(limb(0.035, [[0, 0.24, 0.2], [1, 0.236, 0.196]], 12, false), { pos: at('hips', 0, -0.31, 0), color: GOLD, mat: 0, chunk: 4, skin: (v) => [v.x > 0 ? I('legL') : I('legR'), I('hips'), 0.55 * smoothstep(0, 0.08, Math.abs(v.x))] });
-  for (const [L, S, sx] of [['legL', 'shinL', 1], ['legR', 'shinR', -1]]) {
-    b.add(limb(0.9, [[0, 0.058, 0.062], [0.12, 0.062, 0.068], [0.34, 0.075, 0.082], [0.5, 0.066, 0.07], [0.75, 0.088, 0.092], [1, 0.098, 0.1]], 8), { pos: at(L, 0, -0.9, 0), color: WOOL, mat: 0, chunk: 4, skin: joint(L, S, at(S)[1], 0.07) });
-    b.add(limb(0.3, [[0, 0.062, 0.07], [0.5, 0.082, 0.09], [0.92, 0.09, 0.094], [1, 0.096, 0.1]], 8), { pos: at(S, 0, -0.42, 0), color: 0x3a2618, mat: 2, bone: I(S) }); b.add(bevelBox(0.105, 0.085, 0.27, 0.03), { pos: at(S, sx * 0.008, -0.458, 0.05), color: 0x33211a, mat: 2, bone: I(S) });
-  }
-  for (const [A, F, Hd, sx] of [['armL', 'foreL', 'handL', 1], ['armR', 'foreR', 'handR', -1]]) {
-    b.add(limb(0.57, [[0, 0.036], [0.2, 0.043], [0.46, 0.05], [0.56, 0.052], [0.85, 0.066], [1, 0.055]], 8), { pos: at(A, 0, -0.55, 0), color: CLOTH, mat: 0, skin: joint(A, F, at(F)[1], 0.06) });
-    b.add(new THREE.SphereGeometry(0.082, 10, 7).scale(1, 0.95, 1), { pos: at(A, sx * -0.004, -0.01, 0), color: CLOTH, mat: 0, bone: I(A) }); b.add(limb(0.17, [[0, 0.046], [0.5, 0.054], [1, 0.058]], 8), { pos: at(F, 0, -0.235, 0), color: LEATHER, mat: 2, bone: I(F) });
-    b.add(bevelBox(0.07, 0.1, 0.075, 0.022), { pos: at(Hd, 0, -0.045, 0), color: 0x6b4a30, mat: 2, bone: I(Hd) }); b.add(bevelBox(0.055, 0.05, 0.06, 0.018), { pos: at(Hd, 0, -0.1, 0.015), color: 0x6b4a30, mat: 2, bone: I(Hd) });
-  }
-  // head and mail coif
-  b.add(new THREE.SphereGeometry(0.1, 12, 9).scale(0.88, 1.18, 0.98), { pos: at('head', 0, 0.09, 0.012), color: SKIN, mat: 3, bone: I('head') }); b.add(bevelBox(0.026, 0.045, 0.036, 0.01), { pos: at('head', 0, 0.085, 0.113), color: SKIN, mat: 3, bone: I('head') }); b.add(bevelBox(0.1, 0.05, 0.05, 0.02), { pos: at('head', 0, 0.018, 0.075), color: 0x5a3b22, mat: 7, bone: I('head') });
-  b.add(limb(0.17, [[0, 0.16, 0.13], [0.35, 0.1, 0.098], [0.8, 0.106, 0.112], [1, 0.108, 0.115]], 10, false), { pos: at('head', 0, -0.105, -0.018), color: 0x8a8d92, mat: 1, chunk: 1, bone: I('head') });
-  // kettle hat | mason's felt cap
-  b.add(limb(0.17, [[0, 0.122, 0.128], [0.4, 0.118, 0.124], [0.75, 0.085, 0.09], [1, 0.012]], 14, false), { pos: at('hatA', 0, -0.01, 0), color: 0xaeb2b8, mat: 1, bone: I('hatA') }); b.add(limb(0.045, [[0, 0.215, 0.225], [0.12, 0.22, 0.23], [1, 0.12, 0.126]], 16, false), { pos: at('hatA', 0, -0.045, 0), color: 0xa3a7ad, mat: 1, bone: I('hatA') }); b.add(bevelBox(0.018, 0.17, 0.25, 0.006), { pos: at('hatA', 0, 0.08, 0), color: 0xcaa24a, mat: 8, bone: I('hatA') });
-  b.add(limb(0.16, [[0, 0.112, 0.12], [0.25, 0.128, 0.136], [0.3, 0.11, 0.12], [0.7, 0.1, 0.11], [1, 0.03, 0.035]], 12), { pos: at('hatB', 0, -0.045, -0.005), rot: [-0.12, 0, 0], color: 0x8d7a58, mat: 0, chunk: 4, bone: I('hatB') });
-  // quiver, leather apron, long bow with moving string, arrow, mason's hammer, rammer
-  b.add(limb(0.5, [[0, 0.05], [1, 0.066]], 8), { pos: at('quiver', 0.1, -0.26, 0), rot: [0.1, 0, 0.42], color: 0x53351f, mat: 2, bone: I('quiver') }); for (let i = 0; i < 5; i++) b.add(new THREE.BoxGeometry(0.03, 0.13, 0.008), { pos: at('quiver', -0.115 + (i % 3) * 0.028, 0.25 + (i % 2) * 0.03, -0.055 + i * 0.022), rot: [0.1, i * 0.7, 0.42], color: i % 2 ? 0xd8d0bd : 0x9c2f26, mat: 0, chunk: 4, bone: I('quiver') });
-  b.add(limb(0.62, [[0, 0.2, 0.03], [0.55, 0.17, 0.028], [0.7, 0.12, 0.026], [1, 0.1, 0.022]], 8), { pos: at('apron', 0, -0.3, 0.155), rot: [0.07, 0, 0], color: 0x7a5533, mat: 2, bone: I('apron') });
-  const BW = [[-0.86, 0.17], [-0.62, 0.045], [-0.3, -0.045], [0, -0.02], [0.3, -0.045], [0.62, 0.045], [0.86, 0.17]]; b.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(BW.map(([x, y]) => new THREE.Vector3(x, y, 0))), 18, 0.018, 5), { pos: at('bow'), color: 0x8a5a2c, mat: 4, bone: I('bow') }); b.add(limb(0.14, [[0, 0.026], [1, 0.026]], 6), { pos: at('bow', 0.07, -0.02, 0), rot: [0, 0, Math.PI / 2], color: 0x3a2416, mat: 2, bone: I('bow') });
-  for (const s of [-1, 1]) b.add(new THREE.BoxGeometry(0.86, 0.008, 0.008), { pos: at('bow', s * 0.43, 0.17, 0), color: 0xe5dcc4, mat: 0, chunk: 4, skin: (v) => (Math.abs(v.x - REST.bow.p[0]) > 0.4 ? [I('bow'), I('bow'), 1] : [I('string'), I('string'), 1]) });
-  b.add(limb(0.8, [[0, 0.011], [1, 0.011]], 5), { pos: at('arrow', 0, -0.8, 0), color: 0xc3a372, mat: 4, bone: I('arrow') }); b.add(limb(0.09, [[0, 0.001], [0.7, 0.02], [1, 0.01]], 4), { pos: at('arrow', 0, -0.88, 0), color: 0xb5b8bd, mat: 1, bone: I('arrow') }); for (let i = 0; i < 3; i++) b.add(new THREE.BoxGeometry(0.05, 0.15, 0.004), { pos: at('arrow', 0, -0.09, 0), rot: [0, i * 1.047, 0], color: i ? 0xe2dccb : 0x9c2f26, mat: 0, chunk: 4, bone: I('arrow') });
-  b.add(limb(0.52, [[0, 0.017], [1, 0.02]], 6), { pos: at('hammer', 0, 0, -0.1), rot: [Math.PI / 2, 0, 0], color: 0x9a7446, mat: 4, bone: I('hammer') }); b.add(bevelBox(0.1, 0.24, 0.1, 0.018), { pos: at('hammer', 0, 0, 0.4), color: 0x7d8086, mat: 1, bone: I('hammer') });
-  b.add(limb(2.3, [[0, 0.022], [1, 0.022]], 6), { pos: at('rod', 0, 0, -0.75), rot: [Math.PI / 2, 0, 0], color: 0x96703f, mat: 4, bone: I('rod') }); b.add(limb(0.24, [[0, 0.1], [0.5, 0.115], [1, 0.1]], 9), { pos: at('rod', 0, 0, 1.45), rot: [Math.PI / 2, 0, 0], color: 0xb09a78, mat: 7, bone: I('rod') });
-  return b.build();
-}
-const ROLES = { archer: { hide: ['hatB', 'apron', 'hammer', 'rod'], tint: [0.095, 0.15, 0.38] }, gunner: { hide: ['hatB', 'quiver', 'bow', 'hammer'], tint: [0.1, 0.14, 0.32] }, mason: { hide: ['hatA', 'quiver', 'bow', 'rod'], tint: [0.15, 0.095, 0.052] } };
+const { sin, cos, max, min, PI } = Math, FAR = -90, S = HUMAN_SCALE, LEGS = ['hips', 'thL', 'shL', 'ftL', 'toL', 'thR', 'shR', 'ftR', 'toR'];
+const GEAR = ['shd', 'ham', 'rod', 'hH', 'hK', 'hF', 'mH', 'mM', 'qv', 'pk', 'apr', 'jk', 'cl1'];
+const ROLES = {
+  archer: { gear: ['shd', 'hK', 'mM', 'qv', 'jk'], tint: [0.095, 0.15, 0.38], livery: 0 }, gunner: { gear: ['rod', 'hK', 'jk'], tint: [0.1, 0.14, 0.32], livery: 0 },
+  mason: { gear: ['ham', 'hF', 'apr', 'pk'], tint: [0.15, 0.095, 0.052], livery: 4 }, folk: { gear: [], tint: [0.2, 0.125, 0.065], livery: 5 },
+};
+const REST = [-0.33, -0.25, 0.19, 0.02, 1, 0.05], R = new Float64Array(6);
 
 export function createGarrison(game, capacity = 48) {
-  const crowd = new Crowd({ name: 'garrison', geometry: build(), skeleton, capacity, makeMaterial: (l) => createArmorMaterial(l, { name: 'garrison' }) }); game.scene.add(crowd.mesh);
-  const b = crowd.bone, P = crowd.pose, set = (n, rx = 0, ry = 0, rz = 0) => { const o = b[n] * 6; P[o] = rx; P[o + 1] = ry; P[o + 2] = rz; }, off = (n, x, y, z) => { const o = b[n] * 6 + 3; P[o] = x; P[o + 1] = y; P[o + 2] = z; };
-  const roles = new Array(capacity).fill(null);
-  const hide = (i) => { for (const n of ROLES[roles[i]].hide) off(n, 0, -FAR, 0); if (roles[i] !== 'archer') { off('string', 0, 0, 0); off('arrow', 0, 0, 0); } };
-  const mix3 = (n, A, C, t) => set(n, lerp(A[0], C[0], t), lerp(A[1], C[1], t), lerp(A[2], C[2], t));
-  const HOLD = { armL: [-0.35, 0, 0.16], foreL: [-0.75, 0, 0], armR: [0.05, 0, -0.14], foreR: [-0.4, 0, 0] };
-  const AIM = { armL: [0.02, 0, 1.52], foreL: [-0.03, 0, 0.04], armR: [-1.4, 0.95, 0], foreR: [-0.1, 0, 0.45] }, DRAWN = { armR: [-1.52, -1.08, 0], foreR: [0, 0, 2.35] }, REACH = { armR: [-2.9, 0.1, 0], foreR: [-1.5, 0, 0.2] };
+  const M = buildYeoman(true), crowd = new Crowd({ name: 'garrison', geometry: M.geometry, skeleton: M.skeleton, capacity, depthAlpha: ARMOR_DEPTH_ALPHA, makeMaterial: makeMaterial('army', { mud: 0.4 }) }); game.scene.add(crowd.mesh);
+  crowd.material.customProgramCacheKey = () => 'army_body'; crowd.mesh.customDepthMaterial.customProgramCacheKey = () => 'army_depth';
+  const b = crowd.bone, P = crowd.pose, rig = new Rig(M.skeleton), B = rig.B, ease = new Ease(crowd.nb, capacity, LEGS.map((n) => b[n])), men = new Array(capacity).fill(null), _n = new THREE.Vector3();
+  const anim = (seed) => ({ phase: seed, v: 0, move: 0, time: seed * 60, clip: null, ct: 0, guard: 0, wall: 0, brace: 0, kneel: 0, load: 0, keep: 0, lance: false, gx: 0, gz: 0, hx: 0, hz: -1, aim: 0, seed, cx: 0, cz: 0, rear: 0, tw: 0, vr: 0, dir: 0, turn: 0, mem: memory() });
+  // what he wears. bits: 1 hat or hood, 2 apron, 4 hammer
+  function wear(m, bits) {
+    if (m.bits === bits) return; m.bits = bits; const own = new Set(ROLES[m.role].gear); if (m.role === 'folk') { if (bits & 1) { if (m.a.seed < 0.55) { own.add('hH'); own.add('mH'); } else own.add('hF'); } if (bits & 2) own.add('apr'); else if (m.a.seed * 7 % 1 > 0.45) own.add('jk'); if (bits & 4) own.add('ham'); }
+    m.hide.length = 0; for (const g of GEAR) if (!own.has(g) && b[g] !== undefined) m.hide.push(b[g]);
+  }
+  // one evaluated frame: distance, rate, change of action, pose, easing. far men are posed every second or third frame
+  function draw(i, x, y, z, yaw, t, key, make, { still = false, deck = false, dt = 0 } = {}) {
+    const m = men[i]; if (!m) return; const a = m.a, d = dt || t - m.t; m.t = t; if (d > 0) m.tick += min(d, 0.1); const c = game.camera?.position, far = c ? (x - c.x) ** 2 + (y - c.y) ** 2 + (z - c.z) ** 2 : 0, rate = far > 21000 ? 3 : far > 6400 ? 2 : 1; m.n++; if (rate > 1 && (m.n + i) % rate && m.key === key) return;
+    const h = m.tick; m.tick = 0; a.time += h; follow(a, x, z, yaw, h, S, 1, 6, still);
+    if (deck || still) { a.gx *= 0.8; a.gz *= 0.8; } else if (game.world?.normalAt) { game.world.normalAt(x, z, _n); const sy = sin(yaw), cy = cos(yaw), gx = -_n.x / _n.y, gz = -_n.z / _n.y, q = min(1, h * 8); a.gx += (gx * cy - gz * sy - a.gx) * q; a.gz += (gx * sy + gz * cy - a.gz) * q; }
+    let cut = false, all = false; if (key !== m.key || (a.clip && a.ct < m.ct - 0.2)) { if (m.key) { cut = true; all = still || m.still; if (!all) a.mem.cut = true; } if (a.clip) a.vr = Math.floor(Math.random() * 6); m.key = key; m.still = still; } m.ct = a.ct;
+    const pitch = make(a) || 0; ease.run(i, P, h, cut, all ? 11 : 13, all); for (let k = 0; k < m.hide.length; k++) P[m.hide[k] * 6 + 4] = FAR; crowd.setRoot(i, x, y, z, yaw, S, pitch, 0); crowd.writePose(i);
+  }
+  const swing = (s, m, br, y = -0.335) => { const g = s ? -1 : 1, T = rig.S0[s]; swingArm(rig, s, m, 0.255 * g - T[0], y + br * 0.5 - T[1], 0.07 - T[2], 0.75 * g, -0.7, -0.6); };
+  const apron = () => { if (B.apr === undefined) return; const l = P[B.thL * 6], r = P[B.thR * 6], f = min(0, l, r); rig.set(B.apr, f * 0.22 - 0.02 - O.RX * 0.5, 0, 0); rig.set(B.ap2, f * 0.62, 0, 0.06 * (l - r)); };
+  const start = () => { rig.begin(P); resetO(); if (B.arw !== undefined) rig.off(B.arw, 0, -60, 0); }, w = rig.L.hipX * 1.05;
+  // standing or walking body with a designed bend of the trunk; the arms follow after this
+  const body = (a, sp = 0, cy = 0, cr = 0, act = null) => { lower(rig, a, 1, w, O); trunk(rig, O, act, a.move, sp, cy, cr, sin(a.time * 1.7) * 0.012); feet(rig, a, 1); a.tw = lo.tw; };
+  const hand = (s, x, y, z, ex = 0.75, ey = -0.8, ez = -0.2) => { const g = s ? -1 : 1; rig.arm(s, x * g, y, z, ex * g, ey, ez); const f = rig.Rf[s]; rig.orient(s ? B.haR : B.haL, f, f[2], f[5], f[8], f[1], f[4], f[7]); };
+  // ---- the rammer: at rest upright beside the boot, at work driven down the barrel with both hands and the whole body
+  function rammer(a, st) {
+    start(); if (st < 0) { const br = sin(a.time * 1.7) * 0.012, m = a.move; body(a, 0.02); rig.look(0.02, (1 - m) * (sin(a.time * 0.37 + a.seed * 9) * 0.55 + sin(a.time * 0.83) * 0.1), 0); rig.arm(1, REST[0] + 0.08 * m, REST[1] + 0.22 * m + br * 0.4, REST[2] + 0.02 * m, -0.8, -0.55, -0.45); rig.grip(1, REST[3], REST[4], REST[5] - 0.6 * m); swing(0, m, br); return; }
+    O.fight = 1; O.hy = -0.05 - 0.05 * st; O.hz = -0.07 + 0.20 * st; O.ry = -0.30 + 0.22 * st; body(a, 0.12 + 0.22 * st, -0.50 + 0.52 * st); rig.look(0.16, 0.05, 0); R[0] = -0.27 + 0.08 * st; R[1] = -0.19 + 0.05 * st; R[2] = -0.06 + 0.40 * st;
+    const y = Math.atan2(rig.Rc[2], rig.Rc[8]), dx = -sin(y), dz = cos(y); R[3] = dx; R[4] = 0.02 + O.RX + 0.12 + 0.22 * st; R[5] = dz; twoHand(rig, R, 0.46, -0.7, -0.8, -0.2);
+  }
+  // ---- townspeople
+  const ACT = {
+    stand(a) { body(a, 0.02); const m = a.move, i = 1 - m; rig.look(0.03, i * (sin(a.time * 0.5) * 0.45 + sin(a.time * 0.83) * 0.12) + lo.hd[1], lo.hd[2] * 0.7); swing(0, m, 0); swing(1, m, 0); },
+    look(a) { const t = a.time, k = Math.tanh(2.2 * sin(t * 0.95)); O.ry = 0.10 * k; body(a, 0.08, 0.30 * k); rig.look(0.02, 1.0 * k, 0); const q = 0.012 * sin(t * 9); hand(0, 0.055, -0.10 + q, 0.27); hand(1, 0.045, -0.115 - q, 0.29); },
+    cough(a) { const t = a.time, on = ss(-0.1, 0.35, sin(t * 0.9)), k = on * max(0, sin(t * 6.5)) ** 1.5; O.hy = -0.02 - 0.03 * k; body(a, 0.22 + 0.10 * on + 0.20 * k, 0.05, 0.03); rig.look(0.34 + 0.22 * k, 0.08, 0.04); hand(1, 0.03, 0.16 + 0.03 * k, 0.24 - 0.02 * k, 0.7, -0.9, 0); hand(0, 0.07, -0.13, 0.20, 0.9, -0.5, -0.2); },
+    // bends down, takes something up with each hand in turn and puts it into the crook of the other arm
+    gather(a) { const t = a.time * 1.9, k = 0.5 - 0.5 * cos(t), s = Math.floor(t / (2 * PI)) & 1; O.hy = -0.22 - 0.16 * k; O.hz = -0.10 - 0.07 * k; O.rx = 0.18; O.fight = 0.5; const th = 0.62 + 0.56 * k; body(a, th, (s ? 1 : -1) * 0.16 * k); rig.look(0.55 + 0.15 * k, 0, 0); const n = th + O.RX, r = 0.42 + 0.11 * k, T = rig.S0[0]; hand(s, 0.13, T[1] - cos(n - 0.25 * k) * r, T[2] + sin(n - 0.25 * k) * r, 0.8, 0.1, -0.5); hand(1 - s, 0.12, -0.02, 0.27, 0.9, -0.4, -0.2); },
+    cheer(a) { const u = (a.time * 0.62) % 1, c = actAt('cheer', u, 0.5, a.seed * 3); borrow(O, c, rig, 1, 0); body(a, 0, 0, 0, c); rig.look(-0.12, lo.hd[1], 0); armOf(rig, 0, c); armOf(rig, 1, c); },
+    // on the bench of a wagon, reins in both hands
+    ride(a) { const t = a.time, jog = 0.012 * sin(t * 7.3) + 0.008 * sin(t * 11.9); rig.body(0, jog, 0, -0.10, 0.03 * sin(t * 0.7), 0.02 * sin(t * 2.3), 0.12 + jog * 3, 0, -0.02 * sin(t * 2.3), 0.14 + jog * 2, 0.04 * sin(t * 0.6), 0); rig.look(0.04, 0.45 * Math.tanh(1.6 * sin(t * 0.4)), 0); for (let s = 0; s < 2; s++) { const g = s ? -1 : 1; rig.leg(s, 0.13 * g, 0.50 + (s ? 0.03 : 0), 0.52 - (s ? 0.10 : 0), -0.15, 0.18 * g); hand(s, 0.09, -0.15 + jog + 0.02 * sin(t * 1.4 + s), 0.31, 0.85, -0.7, -0.2); } },
+    // on the ground, one knee drawn up, arms round it
+    sit(a) { const t = a.time, br = 0.02 * sin(t * 1.5), nod = 0.10 * (0.5 + 0.5 * sin(t * 0.45)); rig.body(0, -0.80, -0.05, -0.20, 0, 0, 0.42 + br, 0.06, 0.03, 0.34 + br, 0.04, 0.02); rig.look(0.42 + nod, 0.12 * sin(t * 0.33), 0.05); rig.leg(0, 0.17, 0.115, 0.66, -0.35, 0.28, 0, 0, 0.35); rig.leg(1, -0.13, 0.09, 0.36, 0, -0.12, 0, 0, -0.10); hand(1, 0.03, -0.10, 0.34, 0.9, -0.5, 0); hand(0, 0.07, -0.13, 0.32, 0.9, -0.6, 0); },
+  };
   const G = {
     crowd,
-    alloc(role, seed = Math.random()) { const i = crowd.alloc(); if (i < 0) return -1; roles[i] = role; const t = ROLES[role].tint, v = 0.85 + seed * 0.3; crowd.setTint(i, t[0] * v, t[1] * v, t[2] * v, seed); return i; },
-    free(i) { if (i >= 0) { crowd.free(i); roles[i] = null; } },
-    // u = shot cycle 0..1 (release at .86), ready = 0 idle .. 1 combat stance, pitch = aim elevation
-    archer(i, x, y, z, yaw, u, ready, pitch, t) {
-      crowd.clearPose(); crowd.setRoot(i, x, y, z, yaw, HUMAN_SCALE); const br = Math.sin(t * 1.9 + i) * 0.02, draw = smoothstep(0.42, 0.72, u) * (1 - smoothstep(0.86, 0.872, u)), nock = smoothstep(0.28, 0.42, u), reach = smoothstep(0.0, 0.1, u) * (1 - smoothstep(0.16, 0.34, u)), rel = smoothstep(0.86, 0.875, u) * (1 - smoothstep(0.93, 1, u));
-      const r = smoothstep(0, 1, ready), glance = Math.sin(t * 0.43 + i * 2.1) * 0.55 * (1 - r);
-      set('hips', 0, -0.62 * r, 0); set('spine', br - pitch * 0.25 * r, -0.32 * r, 0); set('chest', br, -0.5 * r, pitch * 0.55 * r); set('head', -0.05 - pitch * 0.3 * r, 1.3 * r + glance, 0);
-      set('legL', -0.2 * r, 0.25 * r, 0.1); set('legR', 0.2 * r, 0, -0.1); set('shinL', 0.12 * r); set('shinR', 0.12 * r);
-      mix3('armL', HOLD.armL, AIM.armL, r); mix3('foreL', HOLD.foreL, AIM.foreL, r); P[b.armL * 6 + 2] += (pitch * 0.25 - 0.32 * (1 - nock)) * r;
-      const a = DRAWN, c = AIM, q = REACH; for (const n of ['armR', 'foreR']) for (let k = 0; k < 3; k++) { let v = lerp(c[n][k], a[n][k], Math.max(draw, rel * 0.8)); v = lerp(v, q[n][k], reach); P[b[n] * 6 + k] = lerp(HOLD[n][k], v, r); }
-      off('string', 0, draw * 0.66 * r + (rel > 0 ? Math.sin(u * 900) * 0.03 * rel : 0), 0); const has = r > 0.5 && u > 0.3 && u < 0.865; off('arrow', 0, has ? draw * 0.66 : -FAR, 0); hide(i); crowd.writePose(i);
+    alloc(role, seed = Math.random()) { const i = crowd.alloc(); if (i < 0) return -1; const q = ROLES[role], v = 0.85 + seed * 0.3; ease.clear(i); men[i] = { role, a: anim(seed), hide: [], bits: -1, key: '', ct: 0, t: 0, tick: 0, n: 0, still: false }; wear(men[i], 1); crowd.setTint(i, q.tint[0] * v, q.tint[1] * v, q.tint[2] * v, code(q.livery, 1, seed)); return i; },
+    free(i) { if (i >= 0) { crowd.free(i); men[i] = null; } },
+    // own dye for somebody's clothes
+    dye(i, t) { const m = men[i]; if (m) crowd.setTint(i, t[0], t[1], t[2], code(ROLES[m.role].livery, 1, m.a.seed)); }, wear(i, bits) { if (men[i]) wear(men[i], bits); },
+    // u = shot cycle 0..1 (release at .86), ready = 0 idle .. 1 combat stance, pitch = aim elevation. The bow stays up between two shots
+    archer(i, x, y, z, yaw, u, ready, pitch, t, deck = true) { const m = men[i]; if (!m) return; const a = m.a, on = ready > 0.04; a.clip = on ? 'shoot' : null; a.ct = u < 0.86 ? (u * 0.74) / 0.86 : 0.74 + ((u - 0.86) * 0.26) / 0.14; a.keep = on ? ss(0.04, 0.9, ready) : 0; a.guard = 0; a.aim = pitch; draw(i, x, y, z, yaw, t, on ? 'shoot' : 'bow', (q) => { soldier(rig, P, q, 'bow'); }, { deck }); },
+    // reload cycle: ram (u .08-.56), step back, ready; idle otherwise
+    gunner(i, x, y, z, yaw, u, busy, t) { const m = men[i]; if (!m) return; const on = busy && u > 0.08 && u < 0.56, q = on ? 0.5 - 0.5 * cos(((u - 0.08) / 0.48) * 4 * PI) : -1; m.a.clip = null; draw(i, x, y, z, yaw, t, on ? 'ram' : 'rod', (a) => rammer(a, on ? q * q * (3 - 2 * q) : -1), { deck: true }); },
+    // work = 0..1 hammering blend, h = hammer cycle 0..1 (strike at .62)
+    mason(i, x, y, z, yaw, work, h, t) { const m = men[i]; if (!m) return; const a = m.a, on = work > 0.5; a.clip = on ? 'hammer' : null; a.ct = h < 0.62 ? (h * 0.55) / 0.62 : 0.55 + ((h - 0.62) * 0.45) / 0.38; a.guard = work; draw(i, x, y, z, yaw, t, on ? 'hammer' : 'tool', (q) => { soldier(rig, P, q, 'tool'); }); },
+    folk(i, x, y, z, yaw, act, t) {
+      const m = men[i]; if (!m) return; const a = m.a, bow = m.role === 'archer', tool = (m.bits & 4) > 0, work = act === 'work', go = act === 'walk' || act === 'stand', still = act === 'ride' || act === 'sit'; a.keep = 0; a.guard = work ? 1 : 0; a.clip = null; if (work) { a.clip = 'hammer'; a.ct = (t * 0.78) % 1; } const key = work ? 'hammer' : go ? (bow ? 'bow' : tool ? 'tool' : 'stand') : act;
+      draw(i, x, y, z, yaw, t, key, (q) => { if (work || (go && tool && !bow)) soldier(rig, P, q, 'tool'); else if (go && bow) soldier(rig, P, q, 'bow'); else { start(); (ACT[act] || ACT.stand)(q); apron(); } }, { still });
     },
-    // reload cycle: ram (u .1-.55), step back, ready; idle otherwise
-    gunner(i, x, y, z, yaw, u, busy, t) {
-      crowd.clearPose(); const ram = busy ? Math.sin(clamp((u - 0.12) / 0.4) * Math.PI * 4) * smoothstep(0.08, 0.14, u) * (1 - smoothstep(0.5, 0.56, u)) : 0, br = Math.sin(t * 1.7 + i) * 0.02; crowd.setRoot(i, x, y, z, yaw, HUMAN_SCALE);
-      set('hips', 0, 0, 0); set('spine', 0.12 + ram * 0.16 + br); set('chest', 0.05 + ram * 0.08); set('head', -0.05, Math.sin(t * 0.5 + i) * 0.25 * (busy ? 0.2 : 1)); set('legL', -0.25 - ram * 0.1, 0, 0.08); set('shinL', 0.3); set('legR', 0.22, 0, -0.08); set('shinR', 0.15);
-      set('armR', -0.75 - ram * 0.35, 0, -0.12); set('foreR', -0.85 + ram * 0.5); set('armL', -1.0 - ram * 0.35, -0.35, 0.05); set('foreL', -0.7 + ram * 0.4); set('rod', 0.05, 0, 0); hide(i); crowd.writePose(i);
-    },
-    // v = walking speed 0..1, ph = stride phase, work = 0..1 hammering blend, h = hammer cycle 0..1 (strike at .62)
-    mason(i, x, y, z, yaw, v, ph, work, h, t) {
-      crowd.clearPose(); const s = Math.sin(ph), c = Math.cos(ph), up = smoothstep(0.0, 0.42, h) * (1 - smoothstep(0.5, 0.62, h)), hit = smoothstep(0.55, 0.63, h) * (1 - smoothstep(0.66, 0.95, h)); crowd.setRoot(i, x, y + Math.abs(c) * 0.035 * v, z, yaw, HUMAN_SCALE);
-      set('hips', 0, s * 0.08 * v, 0); set('spine', 0.06 + 0.1 * v + work * (0.12 + 0.22 * hit - 0.18 * up)); set('chest', 0.02, -s * 0.12 * v - work * 0.25 * up + work * 0.2 * hit); set('head', -0.04 + work * 0.1, (1 - work) * (1 - v) * Math.sin(t * 0.6 + i) * 0.4);
-      set('legL', -s * 0.62 * v - 0.18 * work, 0, 0.06); set('legR', s * 0.62 * v + 0.2 * work, 0, -0.06); set('shinL', Math.max(0, c) * 0.85 * v + 0.12); set('shinR', Math.max(0, -c) * 0.85 * v + 0.12);
-      const wr = 1 - work; set('armL', s * 0.5 * v * wr - work * 0.95, -0.3 * work, 0.1); set('foreL', -0.35 - 0.5 * work); set('armR', -s * 0.35 * v * wr - work * (1.0 + 1.55 * up - 0.1 * hit) - 0.25 * wr, 0, -0.12); set('foreR', -0.75 * wr - work * (0.35 + 0.85 * up - 0.2 * hit)); set('hammer', wr * 0.5 - work * 0.35 * up + work * 0.45 * hit); hide(i); crowd.writePose(i);
-    },
+    // struck down (sec seconds ago), or thrown from a tower that comes down under him
+    fallen(i, x, y, z, yaw, t, sec, kind = 'back', dur = 0) { const m = men[i]; if (!m) return; dur = dur || fallTime(kind, m.a.seed); m.a.clip = null; draw(i, x, y, z, yaw, t, 'fall', (a) => { const q = clamp(sec / dur); fall(rig, P, kind, q, 1, a.seed); return -Math.atan(a.gz) * ss(0.35, 0.75, q); }, { still: true }); },
+    grip(i, out) { crowd.socket(i, b.shd, out); return out; },
     fx(i, hit, fade) { crowd.setFx(i, hit, 0, 0, fade); },
-    reset() { crowd.freeAll(); roles.fill(null); crowd.commit(); },
+    reset() { crowd.freeAll(); men.fill(null); crowd.commit(); },
   };
   return G;
 }

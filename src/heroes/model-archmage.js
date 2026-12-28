@@ -4,7 +4,7 @@ import { staff, armourOver, accessory, relic } from './gear.js';
 // THE ARCHMAGE — a tall, still woman in three layers of midnight robes under a mantle of star cloth. Silver plait to the waist, a gilded orrery ring standing
 // behind her head like a halo, sleeves that hang like wings.
 const NIGHT = 0x1d2350, DEEP = 0x11142f, INDIGO = 0x3a3f8c, GOLD = 0xc9a04e, PALE = 0xb4b0cc, SKIN = 0xc99a80, RUNE = 0x86a0ff;
-export const LOOK = { scale: 1.30, aura: 0x86a0ff, trim: 0xd8b060, face: [0, 0, 0.35, 0], lip: 0x8a4348, style: 'staff', baseGlow: 0.55 };
+export const LOOK = { gait: 'lady', scale: 1.30, aura: 0x86a0ff, trim: 0xd8b060, face: [0, 0, 0.35, 0], lip: 0x8a4348, style: 'staff', baseGlow: 0.55 };
 export function build(gear) {
   const k = start({ x: 0.196, hip: 0.088, orb: true }), { b, S, I, x } = k, { PI, sin, cos, max, sqrt } = Math, rows = (g) => ladyRows(g);
   limbs(k, { cloth: DEEP, w: 0.84, sleeve: INDIGO, armW: 0.84 }); for (const s of [1, -1]) { boot(k, s, { color: 0x2a2440, sole: 0x14101e, top: 0.40, cuff: 0, straps: 2, buckle: GOLD, w: 0.86, point: 0.012 }); hand(k, s, { color: SKIN, mat: 3, w: 0.84 }); }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GATE, HUMAN_SCALE } from '@core/config.js';
+import { GATE } from '@core/config.js';
 import { clamp, damp, smoothstep } from '@core/utils.js';
 import { createWagons, WAGON } from './wagons.js';
 // ============================================================================
@@ -9,17 +9,16 @@ import { createWagons, WAGON } from './wagons.js';
 //   people.walk(f, x, z, { run, then(f), y })   f.act = 'stand'|'work'|'sit'|'cough'|'look'|'gather'|'cheer'   people.shoot(f, enemy)   people.leave(f)   people.remove(f)
 //   people.train({ n, path, speed, … })      wagons on a path of [x, z] points; see Train
 // ============================================================================
-const FAR = 6000, _v = new THREE.Vector3(), _w = new THREE.Vector3(), HIDE = ['hatA', 'hatB', 'quiver', 'apron', 'bow', 'arrow', 'hammer', 'rod'];
+const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 const DYES = [[0.20, 0.125, 0.065], [0.145, 0.155, 0.085], [0.21, 0.185, 0.14], [0.105, 0.105, 0.115], [0.19, 0.105, 0.075], [0.13, 0.12, 0.17]];
 
 export function createPeople(game) {
   const list = [], trains = [], wagons = createWagons(game); let time = 0;
-  const crowd = () => game.defense.garrison.crowd;
   const P = {
     list, wagons, trains, DYES, meshes: () => wagons.meshes(),
     add(o) {
-      const G = game.defense.garrison, dress = o.dress || 'folk', i = G.alloc(dress === 'archer' ? 'archer' : 'mason', Math.random()); if (i < 0) return null; const t = o.tint || DYES[(Math.random() * DYES.length) | 0]; crowd().setTint(i, t[0], t[1], t[2], Math.random());
-      const [x, z] = o.free === false ? [o.x, o.z] : game.paths.nearestFree(o.x, o.z), f = { slot: i, dress, position: new THREE.Vector3(x, 0, z), velocity: new THREE.Vector3(), yaw: o.yaw || 0, want: o.yaw || 0, v: 0, ph: Math.random() * 6, act: 'stand', actT: 0, speed: o.speed || 1.6, run: false, route: null, goal: null, then: null, seed: Math.random(), cap: o.cap !== false, apron: !!o.apron, tool: !!o.tool, tint: t, fade: o.fade ?? 0, down: 0, gone: false, mount: null, lead: null, ent: null, shot: -1, foe: null, aim: 0, wait: 0, data: o.data || {} };
+      const G = game.defense.garrison, dress = o.dress || 'folk', i = G.alloc(dress === 'archer' ? 'archer' : 'folk', Math.random()); if (i < 0) return null; const t = o.tint || DYES[(Math.random() * DYES.length) | 0]; G.dye(i, t);
+      const [x, z] = o.free === false ? [o.x, o.z] : game.paths.nearestFree(o.x, o.z), f = { slot: i, dress, position: new THREE.Vector3(x, 0, z), velocity: new THREE.Vector3(), yaw: o.yaw || 0, want: o.yaw || 0, v: 0, act: 'stand', actT: 0, speed: o.speed || 1.6, run: false, route: null, goal: null, then: null, seed: Math.random(), cap: o.cap !== false, apron: !!o.apron, tool: !!o.tool, tint: t, fade: o.fade ?? 0, down: 0, gone: false, mount: null, lead: null, ent: null, shot: -1, foe: null, aim: 0, wait: 0, data: o.data || {} };
       f.position.y = game.paths.surfaceAt(x, z, o.y ?? game.world.heightAt(x, z)); if (o.hp) f.ent = P.body(f, o.hp, o.name || 'Guard', { threat: 0.8, onDeath: () => { f.down = 0.001; f.route = null; f.then = null; o.onDeath?.(f); } }); list.push(f); return f;
     },
     // a defender the enemy can see and strike; its position is shared with whatever carries it
@@ -54,26 +53,15 @@ export function createPeople(game) {
     else if (f.lead && f.shot < 0) { const p = f.position, dx = f.lead.x - p.x, dz = f.lead.z - p.z, d = Math.hypot(dx, dz); if (d > 0.35) { v = Math.min(f.speed * 2.6, d * 1.8 + (f.lead.v || 0)); const m = Math.min(d, v * h); p.x += (dx / d) * m; p.z += (dz / d) * m; f.velocity.set((dx / d) * v, 0, (dz / d) * v); if (d > 0.6) f.want = Math.atan2(dx, dz); } else if (f.lead.yaw !== undefined) f.want = f.lead.yaw; }
     if (!f.mount) f.position.y = damp(f.position.y, game.paths.surfaceAt(f.position.x, f.position.z, f.position.y), 14, h); f.v = damp(f.v, v, 9, h); let a = f.want - f.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); f.yaw += a * Math.min(1, h * 7); f.actT += h;
   }
-  // ---- poses. Angles in radians per bone; everybody shares the garrison's skeleton -------------------------------------------------
+  // ---- what everybody is seen doing; the garrison knows how (src/defense/garrison.js)
   function pose(f, dt) {
-    if (f.slot < 0) return; const G = game.defense.garrison, C = G.crowd, b = C.bone, B = C.pose, p = f.position, t = time + f.seed * 40, set = (n, x = 0, y = 0, z = 0) => { const o = b[n] * 6; B[o] = x; B[o + 1] = y; B[o + 2] = z; };
-    if (f.shot >= 0) { const e = f.foe, d = e ? Math.hypot(e.position.x - p.x, e.position.z - p.z) : 20; f.aim = damp(f.aim, 1, 10, dt); G.archer(f.slot, p.x, p.y, p.z, f.yaw, clamp(f.shot), f.aim, clamp(d * 0.006, 0, 0.3), t); C.setFx(f.slot, 0, 0, 0, f.fade); return; } f.aim = damp(f.aim, 0, 6, dt);
-    if (f.mount) { wagons.point(f.mount, WAGON.SEAT[0] + (f.data.seat || 0), WAGON.SEAT[1], WAGON.SEAT[2], p); f.yaw = f.want = f.mount.yaw; }
-    f.ph += f.v * dt * 3.35; const run = clamp((f.v - 1.9) / 1.6), g = clamp(f.v / 1.3), s = Math.sin(f.ph), c = Math.cos(f.ph), br = Math.sin(t * 1.8) * 0.02, act = f.mount ? 'ride' : f.v > 0.25 ? 'walk' : f.act; C.clearPose(); let y = p.y + Math.abs(c) * (0.035 + 0.05 * run) * g, pitch = 0, tool = f.tool;
-    set('spine', 0.05 + 0.08 * g + 0.2 * run + br); set('chest', 0.02, -s * 0.13 * g); set('head', -0.05 - 0.12 * run, (1 - g) * Math.sin(t * 0.5) * 0.4); set('hips', 0, s * 0.09 * g);
-    const A = 0.62 + 0.3 * run; set('legL', -s * A * g, 0, 0.05); set('legR', s * A * g, 0, -0.05); set('shinL', Math.max(0, c) * (0.85 + 0.5 * run) * g + 0.08); set('shinR', Math.max(0, -c) * (0.85 + 0.5 * run) * g + 0.08);
-    set('armL', s * 0.55 * g + 0.02, 0, 0.12); set('armR', -s * 0.55 * g + 0.02, 0, -0.12); set('foreL', -0.25 - 0.75 * run); set('foreR', -0.25 - 0.75 * run); set('hammer', 0.5);
-    if (f.dress === 'archer') { set('armL', -0.3 + s * 0.2 * g, 0, 0.16); set('foreL', -0.75); }
-    if (act === 'work') { const h = (t * 0.72) % 1, up = smoothstep(0, 0.42, h) * (1 - smoothstep(0.5, 0.62, h)), hit = smoothstep(0.55, 0.63, h) * (1 - smoothstep(0.66, 0.95, h)); set('spine', 0.2 + 0.24 * hit - 0.16 * up); set('chest', 0.04, -0.2 * up + 0.15 * hit); set('head', 0.12); set('armR', -1.0 - 1.5 * up + 0.1 * hit, 0, -0.12); set('foreR', -0.35 - 0.8 * up + 0.2 * hit); set('hammer', -0.35 * up + 0.45 * hit); set('armL', -0.8, -0.3, 0.1); set('foreL', -0.5); tool = true; }
-    else if (act === 'ride') { y -= 1.02; set('legL', -1.45, 0, 0.12); set('legR', -1.45, 0, -0.12); set('shinL', 1.2); set('shinR', 1.2); set('spine', 0.12 + br * 2, Math.sin(t * 1.3) * 0.04); set('armL', -0.65, 0, 0.1); set('armR', -0.65, 0, -0.1); set('foreL', -0.7, -0.15); set('foreR', -0.7, 0.15); set('head', -0.02, Math.sin(t * 0.4) * 0.35); }
-    else if (act === 'sit') { y -= 0.98; set('legL', -1.5, 0, 0.2); set('legR', -1.15, 0, -0.15); set('shinL', 0.5); set('shinR', 1.75); set('spine', 0.42 + br * 2); set('head', 0.35 + 0.08 * Math.sin(t * 0.7)); set('armL', -0.9, -0.2, 0.05); set('armR', -0.8, 0.2, -0.05); set('foreL', -0.9); set('foreR', -0.9); }
-    else if (act === 'cough') { const k = Math.max(0, Math.sin(t * 6.5)) * (Math.sin(t * 0.9) > 0 ? 1 : 0.15); set('spine', 0.35 + 0.22 * k); set('chest', 0.15 + 0.1 * k); set('head', 0.25 + 0.2 * k); set('armR', -1.35, 0.5, -0.1); set('foreR', -1.7); set('armL', -0.5, -0.25, 0.05); set('foreL', -1.2); }
-    else if (act === 'gather') { const k = 0.5 + 0.5 * Math.sin(t * 2.4); set('spine', 0.55 + 0.35 * k); set('chest', 0.15); set('head', -0.1); set('armL', -0.95 + 0.3 * k, 0, 0.1); set('armR', -0.95 + 0.3 * k, 0, -0.1); set('foreL', -0.4); set('foreR', -0.4); set('legL', -0.55); set('shinL', 0.75); set('legR', 0.12); set('shinR', 0.6); y -= 0.12; }
-    else if (act === 'look') { set('head', 0.03, Math.sin(t * 1.25) * 1.05); set('chest', 0.02, Math.sin(t * 1.25) * 0.25); set('spine', 0.16); set('armL', -0.35, -0.5, 0); set('armR', -0.35, 0.5, 0); set('foreL', -1.1); set('foreR', -1.1); }
-    else if (act === 'cheer') { const k = Math.sin(t * 7); set('armR', -2.7 + 0.25 * k, 0, -0.25); set('foreR', -0.25); set('head', -0.25); y += Math.max(0, k) * 0.05; }
-    if (f.down) { const k = smoothstep(0, 0.55, f.down); pitch = -1.5 * k; y = p.y + 0.16 * k; set('armL', -1.4 * k, 0, 0.9 * k); set('armR', -0.9 * k, 0, -1.1 * k); set('legL', -0.2, 0, 0.2); set('legR', 0.1, 0, -0.15); f.fade = smoothstep(5, 7, f.down); }
-    const wear = f.dress === 'archer' ? { hatA: 1, quiver: 1, bow: 1 } : null; for (const n of HIDE) if (!(wear ? wear[n] : (n === 'hatB' && f.cap) || (n === 'apron' && f.apron) || (n === 'hammer' && tool))) B[b[n] * 6 + 4] = -FAR; if (wear) B[b.string * 6 + 4] = 0;
-    C.setRoot(f.slot, p.x, y, p.z, f.yaw, HUMAN_SCALE, pitch, 0); C.writePose(f.slot); C.setFx(f.slot, 0, f.data.sick || 0, 0, f.fade);
+    if (f.slot < 0) return; const G = game.defense.garrison, C = G.crowd, p = f.position, t = time + f.seed * 40;
+    if (f.shot >= 0) { const e = f.foe, d = e ? Math.hypot(e.position.x - p.x, e.position.z - p.z) : 20; f.aim = damp(f.aim, 1, 10, dt); G.archer(f.slot, p.x, p.y, p.z, f.yaw, clamp(f.shot), f.aim, clamp(d * 0.006, 0, 0.3), t, false); C.setFx(f.slot, 0, 0, 0, f.fade); return; }
+    f.aim = damp(f.aim, 0, 6, dt); if (f.dress === 'archer' && f.aim > 0.04 && !f.down) { G.archer(f.slot, p.x, p.y, p.z, f.yaw, 0, f.aim, 0, t, false); C.setFx(f.slot, 0, 0, 0, f.fade); return; }
+    if (f.mount) { wagons.point(f.mount, WAGON.SEAT[0] + (f.data.seat || 0), WAGON.SEAT[1], WAGON.SEAT[2], p); f.yaw = f.want = f.mount.yaw; } const act = f.mount ? 'ride' : f.v > 0.25 ? 'walk' : f.act;
+    if (f.down) { G.fallen(f.slot, p.x, p.y, p.z, f.yaw, t, f.down, f.seed < 0.5 ? 'back' : 'side'); f.fade = smoothstep(5, 7, f.down); }
+    else { G.wear(f.slot, (f.cap ? 1 : 0) | (f.apron ? 2 : 0) | (f.tool || act === 'work' ? 4 : 0)); G.folk(f.slot, p.x, f.mount ? p.y - 0.98 : p.y, p.z, f.yaw, act, t); }
+    C.setFx(f.slot, 0, f.data.sick || 0, 0, f.fade);
   }
   return P;
 }

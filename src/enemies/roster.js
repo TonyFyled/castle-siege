@@ -35,6 +35,6 @@ export const MAGE_DYES = [[0.050, 0.030, 0.095], [0.085, 0.020, 0.060], [0.030, 
 export function addLook(R, scene, name, L, m = L.build()) {
   const crowd = new Crowd({ name: 'enemy_' + name, geometry: m.geometry, skeleton: m.skeleton, capacity: L.cap, depthAlpha: L.alpha || ARMOR_DEPTH_ALPHA, castShadow: L.shadow !== false, makeMaterial: (layer) => createArmorMaterial(layer, { name: 'enemy_' + name, detail: L.detail || 1, mud: L.mud ?? 1, mudHeight: L.mudHeight || 0.72, accent: L.accent ?? 0xc9bd9a, layers: L.layers || [], base: L.base || {} }) });
   scene.add(crowd.mesh); const rig = L.style === 'engine' ? null : L.rig ? L.rig(m.skeleton) : new Rig(m.skeleton);
-  return (R[name] = { name, crowd, rig, scale: L.scale, style: L.style, tris: m.tris, skeleton: m.skeleton, pose: L.pose || null, engine: L.engine || null, contact: L.contact, l: L.giant && rig ? rig.L.hip / 0.96 : 1, def: L });
+  return (R[name] = { name, crowd, rig, scale: L.scale, style: L.style, tris: m.tris, skeleton: m.skeleton, pose: L.pose || null, engine: L.engine || null, contact: L.contact, l: L.giant && rig ? rig.L.hip / 0.96 : 1, stride: (rig && rig.stride) || undefined, def: L });
 }
 export function buildRoster(scene) { const R = {}; for (const name in LOOKS) addLook(R, scene, name, LOOKS[name]); return R; }

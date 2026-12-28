@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GeoBuilder, bevelBox, loft, patch, twoSided, dome, ball, bladeShape, sword, makeSkeleton, humanSkin, HUMAN, ss, tube } from '@enemies/mesh.js';
+import { GeoBuilder, bevelBox, loft, patch, twoSided, dome, ball, bladeShape, sword, makeSkeleton, humanSkin, HUMAN, ss, tube, toeWeights } from '@enemies/mesh.js';
 import { bakeWear } from '@enemies/armor.js';
 // ============================================================================
 // HERO PARTS — sculpted heads, jointed hands, layered plate, tailored cloth. Everything a hero wears is assembled from here.
@@ -12,24 +12,27 @@ const { sin, cos, abs, exp, pow, max, min, sign, PI } = Math;
 const g1 = (x, w) => exp(-(x * x) / (w * w)), G = (x, y, wx, wy) => exp(-(x * x) / (wx * wx) - (y * y) / (wy * wy));
 
 // ---------------------------------------------------------------- skeleton
-export function heroTable({ x = X, hip = 0.1, bow = false, orb = false } = {}) {
-  const t = HUMAN.map(([n, p, a, y, z]) => (/^(ua|fa|ha|wpn|shd)/.test(n) ? [n, p, sign(a) * x, y, z] : /^(th|sh|ft)[LR]$/.test(n) ? [n, p, sign(a) * hip, y, z] : [n, p, a, y, z]));
+export function heroTable({ x = X, hip = 0.1, bow = false, orb = false, falls = false } = {}) {
+  const t = HUMAN.map(([n, p, a, y, z]) => (/^(ua|fa|ha|wpn|shd)/.test(n) ? [n, p, sign(a) * x, y, z] : /^(th|sh|ft|to)[LR]$/.test(n) ? [n, p, sign(a) * hip, y, z] : [n, p, a, y, z]));
   if (bow) t[t.findIndex((r) => r[0] === 'shd')] = ['shd', 'haL', x, 0.815, 0];
   t.push(['cl3', 'cl2', 0, 0.68, -0.27], ['cl4', 'cl3', 0, 0.36, -0.31], ['pl1', 'head', 0, 1.79, -0.09], ['pl2', 'pl1', 0, 1.62, -0.15], ['pl3', 'pl2', 0, 1.36, -0.17], ['jaw', 'head', 0, 1.655, -0.012], ['lid', 'head', 0, EYE[1], EYE[2]], ['eyL', 'head', EYE[0], EYE[1], EYE[2]], ['eyR', 'head', -EYE[0], EYE[1], EYE[2]]);
   for (const s of [1, -1]) { const k = s > 0 ? 'L' : 'R', px = s * (x + 0.013); t.push(['f1' + k, 'ha' + k, px, 0.846, 0], ['f2' + k, 'f1' + k, px, 0.806, 0], ['f3' + k, 'f2' + k, px, 0.779, 0], ['tb' + k, 'ha' + k, s * (x + 0.004), 0.873, 0.026]); }
   if (bow) t.push(['bwU', 'shd', x, 1.13, 0], ['bwD', 'shd', x, 0.5, 0], ['str', 'shd', x, 0.815, 0], ['arw', 'shd', x, 0.815, 0]);
+  if (falls) t.push(['af1', 'hips', 0, 0.96, 0.150], ['af2', 'af1', 0, 0.56, 0.225], ['ab1', 'hips', 0, 0.96, -0.150], ['ab2', 'ab1', 0, 0.56, -0.225]);
   if (orb) t.push(['orb', 'wpn', -x, 0.815, 1.02], ['or2', 'wpn', -x, 0.815, 1.02]);
   return t;
 }
 export function rigged(table, opt) {
-  const ids = {}; table.forEach((r, i) => (ids[r[0]] = i)); const S = humanSkin(ids, opt); S.ids = ids; const B = ids;
+  const ids = {}; table.forEach((r, i) => (ids[r[0]] = i)); const S = humanSkin(ids); S.ids = ids; const B = ids; // opt.hip is a width, not the height the skin wants
   const down = [[1.42, B.chest, B.cl1], [1.12, B.cl1, B.cl2], [0.76, B.cl2, B.cl3], [0.44, B.cl3, B.cl4]];
   S.cloak = (v) => { for (const [y, a, b] of down) { if (v.y > y + 0.1) return [a, a, 1]; if (v.y > y - 0.1) return [a, b, ss(y - 0.1, y + 0.1, v.y)]; } return [B.cl4, B.cl4, 1]; };
   S.plait = (v) => (v.y > 1.8 ? [B.head, B.head, 1] : v.y > 1.68 ? [B.head, B.pl1, ss(1.68, 1.8, v.y)] : v.y > 1.52 ? [B.pl1, B.pl2, ss(1.52, 1.66, v.y)] : [B.pl2, B.pl3, ss(1.24, 1.42, v.y)]);
+  // the long cloth before and behind the legs swings on its own two joints: it lies on the thigh and hangs from the knee
+  S.fall = (v) => { const a = v.z > 0 ? B.af1 : B.ab1, b = v.z > 0 ? B.af2 : B.ab2; if (a === undefined) return S.robe(v); return v.y > 0.90 ? [a, B.hips, 1 - ss(0.90, 0.99, v.y)] : v.y > 0.64 ? [a, a, 1] : [a, b, ss(0.48, 0.64, v.y)]; };
   return S;
 }
 export const start = (opt) => { const table = heroTable(opt), S = rigged(table, opt), b = new GeoBuilder(); return { b, S, I: S.ids, table, x: opt?.x ?? X, hip: opt?.hip ?? 0.1 }; };
-export function finish(k) { const geometry = bakeWear(k.b.build(), { cell: 0.021, reach: 5 }); return { geometry, skeleton: makeSkeleton(k.table), tris: geometry.index.count / 3 }; }
+export function finish(k) { const geometry = bakeWear(toeWeights(k.b.build(), k.table), { cell: 0.021, reach: 5 }); return { geometry, skeleton: makeSkeleton(k.table), tris: geometry.index.count / 3 }; }
 
 // ---------------------------------------------------------------- generic pieces
 export const ring = (rows, x = 0) => rows.map((r) => [x + (r[5] || 0), r[0], r[3] || 0, r[1], r[2], r[4] || 2]);

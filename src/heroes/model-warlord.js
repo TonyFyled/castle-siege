@@ -5,7 +5,7 @@ import { greatWeapon, armourOver, replaces, accessory, relic } from './gear.js';
 const RED = 0x6b1418, DRED = 0x3d0d10, BRONZE = 0xb07a3a, IRON = 0x74777f, IRON2 = 0x565961, LEATHER = 0x3a2418, SKIN = 0xa9765a, HAIR = 0x35271e;
 export const LOOK = { scale: 1.34, aura: 0xff4a1c, trim: 0xc08a45, face: [0.55, 1, 1, 0], lip: 0x744036, style: 'great' };
 export function build(gear) {
-  const k = start({ x: 0.238, hip: 0.106 }), { b, S, I, x } = k, { PI, sin, cos } = Math, rows = (g) => torsoRows(g, 1.14, 1.12);
+  const k = start({ falls: true, x: 0.238, hip: 0.106 }), { b, S, I, x } = k, { PI, sin, cos } = Math, rows = (g) => torsoRows(g, 1.14, 1.12);
   // --- padding, mail and harness
   limbs(k, { cloth: 0x2c2523, w: 1.12, sleeve: 0x9a9ca3, sleeveMat: 1, sleeveChunk: 1, armW: 1.2 });
   b.add(loft(ring(rows(0.004)), 26), { mat: 1, chunk: 1, color: 0x8d9097, skin: S.torso });
@@ -25,7 +25,7 @@ export function build(gear) {
   for (let i = 0; i < 3; i++) { const y = 1.045 - i * 0.048, g = 0.190 + i * 0.016; plate(b, [[y - 0.058, g + 0.016, g * 0.82 + 0.014, 0.002, 2.4], [y, g, g * 0.82, 0.002, 2.4]], { seg: 30, color: i % 2 ? IRON2 : IRON, chunk: 3, skin: S.torso, trimColor: BRONZE, trim: i === 2 ? 0.006 : 0.004, top: false }); }
   for (const s of [1, -1]) for (const [a0, a1] of [[0.085, 0.215], [0.225, 0.385]]) for (let j = 0; j < 4; j++) { const y = 0.915 - j * 0.066, g = 0.226 + j * 0.013, arc = s > 0 ? [a0, a1] : [1 - a1, 1 - a0]; plate(b, [[y - 0.080, g + 0.013, g * 0.86 + 0.013, 0.002, 2.3], [y, g, g * 0.86, 0.002, 2.3]], { arc, seg: 9, color: j % 2 ? IRON2 : IRON, chunk: j === 3 ? 20 : 3, skin: S.skirt, trimColor: BRONZE, trim: j === 3 ? 0.0065 : 0.0042, top: false, two: true }); }
   // war skirt front and back
-  for (const [arc, seed] of [[[0.405, 0.595], 0], [[-0.10, 0.10], 2]]) skirt(k, [[1.0, 0.205, 0.172], [0.84, 0.250, 0.218], [0.64, 0.272, 0.246], [0.44, 0.288, 0.268], [0.33, 0.296, 0.280]], { arc, seg: 16, folds: 9, amp: 0.045, chunk: 21, color: RED, phase: seed, skin: S.robe });
+  for (const [arc, seed] of [[[0.405, 0.595], 0], [[-0.10, 0.10], 2]]) skirt(k, [[1.0, 0.205, 0.172], [0.84, 0.250, 0.218], [0.64, 0.272, 0.246], [0.44, 0.288, 0.268], [0.33, 0.296, 0.280]], { arc, seg: 16, folds: 9, amp: 0.045, chunk: 21, color: RED, phase: seed, skin: S.fall });
   belt(k, { y: 1.022, rx: 0.196, rz: 0.162, h: 0.030, color: LEATHER, buckle: BRONZE, studs: 14 });
   { const z = 0.184; b.add(loft([[0, 0, 0, 0.056], [0, 0.010, 0, 0.058], [0, 0.018, 0, 0.046], [0, 0.020, 0, 0.034], [0, 0.028, 0, 0.028], [0, 0.032, 0, 0.004]], 22), { mat: 8, chunk: 20, color: BRONZE, pos: [0, 1.022, z - 0.012], rot: [PI / 2, 0, 0], bone: I.hips }); for (let i = 0; i < 8; i++) rivet(b, [cos((i / 8) * TAU) * 0.050, 1.022 + sin((i / 8) * TAU) * 0.050, z + 0.002], 0.006, { bone: I.hips, color: 0xd8a860 }); }
   pouch(b, [-0.190, 0.945, 0.055], [0, -1.1, 0], I.hips, 0x54341f, BRONZE); { const p = [0.205, 0.955, 0.03]; b.add(cord([[p[0], 1.02, p[2]], [p[0] + 0.02, 0.97, p[2]], [p[0] + 0.03, 0.90, p[2] - 0.02], [p[0] + 0.022, 0.845, p[2] - 0.03]], (u) => 0.030 * (1 - 0.86 * u), 9), { mat: 5, color: 0x6e5a40, bone: I.hips }); b.add(loft([[0, 0, 0, 0.032], [0, 0.012, 0, 0.032]], 10), { mat: 8, color: BRONZE, pos: [p[0], 1.012, p[2]], bone: I.hips }); }

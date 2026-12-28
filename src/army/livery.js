@@ -3,7 +3,7 @@ import { createArmorMaterial } from '@enemies/armor.js';
 // ============================================================================
 // LIVERY — what makes a soldier one of ours: the castle's cloth and gold laid over the common armour material.
 // Every instance carries one number in vTint.w:   livery * 8 + tier + seed(0..1)      + 64 for a spirit
-//   livery 0 plain field with the castle   1 parted down the middle   2 quartered (knights)   3 gold field   4 undyed working clothes
+//   livery 0 plain field with the castle   1 parted down the middle   2 quartered (knights)   3 gold field   4 undyed working clothes   5 plain clothes of any colour, no gold (townspeople)
 //   (working clothes: stage.js also dyes sleeves and breeches brown, the hood keeps a little of the castle's red)
 //   tier   0 levy  1 seasoned  2 veteran (gilded edges)  3 champion (gilding everywhere, clean steel)
 // aChunk ids added here (13 and up, the common material ignores them):
@@ -29,8 +29,8 @@ const FRAG = /* glsl */`
       else if(pt==15.){ g=caField(lv,vec2(p.x,1.),px*2.); float hem=smoothstep(.80-px,.80+px,uv.y); g=mix(g,1.-g,hem*step(lv,3.5)); g=mix(g,1.-g,(smoothstep(.70-px,.70+px,uv.y)-smoothstep(.74-px,.74+px,uv.y))*step(lv,3.5)*(1.-smoothstep(.02,.05,px))); }
       else if(pt==16.) g=1.; else g=max(smoothstep(.06+px,.06-px,uv.x),smoothstep(.94-px,.94+px,uv.x));
       if(lv>3.5&&pt!=16.&&pt!=9.) g=0.;
-      vec3 T=mix(A,B,g); if(lv>3.5&&pt!=16.&&pt!=9.) T=vec3(.30,.215,.125); s.albedo=mix(s.albedo,T*vCol*sh,keep);
-      if(pt==17.){ vec2 n=fract(uv*vec2(11.,8.)+vec2(.5*mod(floor(uv.y*8.),2.),0.))-.5; float st=smoothstep(.20,.13,length(n))*(1.-smoothstep(.03,.09,px)); s.albedo=mix(s.albedo,vec3(.62,.44,.16),st*keep); s.metalness=mix(s.metalness,.85,st*keep); s.roughness=mix(s.roughness,.38,st); }
+      vec3 T=mix(A,B,g); if(lv>3.5&&lv<4.5&&pt!=16.&&pt!=9.) T=vec3(.30,.215,.125); s.albedo=mix(s.albedo,T*vCol*sh,keep);
+      if(pt==17.){ vec2 n=fract(uv*vec2(11.,8.)+vec2(.5*mod(floor(uv.y*8.),2.),0.))-.5; float st=smoothstep(.20,.13,length(n))*(1.-smoothstep(.03,.09,px))*step(lv,4.5); s.albedo=mix(s.albedo,vec3(.62,.44,.16),st*keep); s.metalness=mix(s.metalness,.85,st*keep); s.roughness=mix(s.roughness,.38,st); }
     }
     if(mt==4&&pt==14.&&keep>.01){ float gr=dot(s.albedo,K)/max(dot(vCol,K),1e-3); vec2 p=uv*2.-1.; float g=caField(lv,p,px*2.); float d=caCastle((uv-vec2(.5,.56))*1.75); g=mix(g,lv>.5?1.-g:1.,smoothstep(px*2.,-px*2.,d)*(lv>.5&&lv<1.5?0.:1.));
       float br=max(abs(p.x),abs(p.y)); g=mix(g,1.-g,smoothstep(.86,.875,br)*step(lv,2.5)); float wear=vnoise(uv*vec2(9.,13.)+fract(W)*37.)*.6+vnoise(uv*41.+fract(W)*11.)*.4; float chip=smoothstep(.74+tier*.05,.80+tier*.05,wear+vOcc.y*.18); vec3 T=mix(A*1.15,B,g)*(.80+.28*min(gr,1.5));

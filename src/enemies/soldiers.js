@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GeoBuilder, bevelBox, loft, patch, twoSided, dome, ball, rod, bladeShape, sword, makeSkeleton, humanSkin, HUMAN, ss, tube } from './mesh.js';
+import { GeoBuilder, bevelBox, loft, patch, twoSided, dome, ball, rod, bladeShape, sword, makeSkeleton, humanSkin, HUMAN, ss, tube, toeWeights } from './mesh.js';
 import { bakeWear, bakeWearSteps } from './armor.js';
 // ============================================================================
 // Foot soldiers: men-at-arms (3 kits), longbowman, dark mage, risen skeleton, ironclad, engine crew.
@@ -111,9 +111,9 @@ function cloak(b, S, { len = 0.36, color = C.tint, chunk = 9, w = 1, seg = 12, y
   const rows = [[y0, 0.13 * w, 0.1, -0.03], [1.43, 0.215 * w, 0.135, -0.03], [1.3, 0.225 * w, 0.165, -0.035], [1.1, 0.225 * w, 0.19, -0.05], [0.85, 0.24 * w, 0.21, -0.075], [0.6, 0.26 * w, 0.225, -0.1], [len, 0.28 * w, 0.24, -0.125]];
   const g = loft(ring(rows), seg, { arc: [-0.27, 0.27], mod: (u, v) => 1 + 0.075 * v * Math.cos(u * TAU * 5.5) + 0.03 * Math.sin(u * 21) * v }); b.add(twoSided(g, 0.01), { mat: 0, chunk, color, skin: S.cloak });
 }
-const finish = (b, table, extra) => { const geometry = bakeWear(b.build(), extra); return { geometry, skeleton: makeSkeleton(table), tris: geometry.index.count / 3 }; };
+const finish = (b, table, extra) => { const geometry = bakeWear(toeWeights(b.build(), table), extra); return { geometry, skeleton: makeSkeleton(table), tris: geometry.index.count / 3 }; };
 // generator version for bodies that are built during play (roster.js, lookSteps)
-function* finishSteps(b, table, extra) { yield; const geometry = b.build(); yield; yield* bakeWearSteps(geometry, extra); return { geometry, skeleton: makeSkeleton(table), tris: geometry.index.count / 3 }; }
+function* finishSteps(b, table, extra) { yield; const geometry = toeWeights(b.build(), table); yield; yield* bakeWearSteps(geometry, extra); return { geometry, skeleton: makeSkeleton(table), tris: geometry.index.count / 3 }; }
 const setup = (table = HUMAN, opt) => { const ids = {}; table.forEach((r, i) => (ids[r[0]] = i)); const S = humanSkin(ids, opt); S.ids = ids; return S; };
 
 // kit: 'kettle' | 'nasal' | 'great'
@@ -187,7 +187,7 @@ export function skeletonBody(b, S, o = {}) {
   for (let i = 0; i < 14; i++) { const y = 0.99 + i * 0.047, z = -0.045 - Math.sin(Math.min(1, i / 10) * 3.1) * 0.022 + Math.max(0, i - 10) * 0.012; B(loft([[0, -0.018, 0, 0.026 - i * 0.0006, 0.022], [0, 0, 0, 0.021 - i * 0.0006, 0.018], [0, 0.018, 0, 0.026 - i * 0.0006, 0.022]], 6), { pos: [0, y, z], skin: S.spine }); if (i % 2 === 0) B(loft([[0, 0, 0, 0.01, 0.014], [0, 0.05, 0, 0.004, 0.006]], 4), { pos: [0, y, z - 0.012], rot: [-1.9, 0, 0], skin: S.spine }); }
   // ribcage, sternum, clavicles, scapulae
   for (let i = 0; i < 8; i++) { const y = 1.42 - i * 0.038, w = [0.085, 0.118, 0.14, 0.15, 0.154, 0.15, 0.138, 0.118][i], d = [0.07, 0.095, 0.112, 0.118, 0.12, 0.112, 0.092, 0.06][i], dr = 0.03 + i * 0.007; for (const s of [1, -1]) B(tube([[0.018 * s, y + 0.012, -0.066], [w * 0.75 * s, y + 0.006, -0.085], [w * s, y - dr * 0.4, -0.01], [w * 0.78 * s, y - dr, d * 0.72], [(i < 6 ? 0.026 : w * 0.55) * s, y - dr * 0.8, i < 6 ? d : d * 1.05]], 0.0095, 4, 1.5), { skin: S.torso }); }
-  B(loft([[0, 0, 0, 0.012, 0.007], [0, 0.05, 0.006, 0.02, 0.009], [0, 0.17, -0.012, 0.022, 0.009], [0, 0.2, -0.02, 0.03, 0.01]], 6), { pos: [0, 1.2, 0.118], skin: S.torso }); for (const s of [1, -1]) { B(tube([[0.02 * s, 1.41, 0.09], [0.1 * s, 1.44, 0.06], [0.195 * s, 1.445, 0.0]], 0.011, 5), { bone: I.chest }); B(bladeShape([[-0.05, 0.07], [0.0, -0.1], [0.055, 0.075]].map(([x, y]) => [x * s, y]).sort((p, q) => (s > 0 ? 0 : 0)), 0.008, 0.003, 0.6), { pos: [0.12 * s, 1.36, -0.1], rot: [0.12, 0, 0], bone: I.chest, scale: s > 0 ? 1 : [1, 1, 1] }); }
+  B(loft([[0, 0, 0, 0.012, 0.007], [0, 0.05, 0.006, 0.02, 0.009], [0, 0.17, -0.012, 0.022, 0.009], [0, 0.2, -0.02, 0.03, 0.01]], 6), { pos: [0, 1.2, 0.118], skin: S.torso }); for (const s of [1, -1]) { B(tube([[0.02 * s, 1.41, 0.09], [0.1 * s, 1.44, 0.06], [0.195 * s, 1.445, 0.0]], 0.011, 5), { bone: s > 0 ? I.cvL : I.cvR }); B(bladeShape([[-0.05, 0.07], [0.0, -0.1], [0.055, 0.075]].map(([x, y]) => [x * s, y]).sort((p, q) => (s > 0 ? 0 : 0)), 0.008, 0.003, 0.6), { pos: [0.12 * s, 1.36, -0.1], rot: [0.12, 0, 0], bone: s > 0 ? I.cvL : I.cvR, scale: s > 0 ? 1 : [1, 1, 1] }); }
   // pelvis
   for (const s of [1, -1]) { B(tube([[0.02 * s, 0.98, -0.07], [0.1 * s, 1.04, -0.05], [0.135 * s, 1.03, 0.02], [0.11 * s, 0.95, 0.05], [0.05 * s, 0.9, 0.055], [0.0, 0.905, 0.06]], 0.018, 6), { bone: I.hips }); B(ball([0.034, 0.04, 0.034], 7, 5), { pos: [0.095 * s, 0.935, 0], bone: I.hips }); } B(loft([[0, 0, 0, 0.012], [0, 0.06, 0, 0.032, 0.016], [0, 0.12, 0, 0.036, 0.02]], 6), { pos: [0, 0.9, -0.07], bone: I.hips });
   // limbs
@@ -211,7 +211,7 @@ export function buildSkeleton() {
   armingSword(b, I.wpn, -X, 0.815, { rust: true, len: 0.74, w: 0.058 }); roundShield(b, I.shd, [X, 1.02, 0.075], 0.25, { plain: true, color: 0x5e4a34, rust: true });
   return finish(b, HUMAN, { cell: 0.02 });
 }
-const BX = 0.262; export const BRUTE_BONES = HUMAN.map(([n, p, x, y, z]) => { if (/^(ua|fa|ha|wpn|shd)/.test(n)) return [n, p, Math.sign(x) * BX, y, z]; if (/^(th|sh|ft)[LR]$/.test(n)) return [n, p, Math.sign(x) * 0.12, y, z]; return [n, p, x, y, z]; });
+const BX = 0.262; export const BRUTE_BONES = HUMAN.map(([n, p, x, y, z]) => { if (/^(ua|fa|ha|wpn|shd)/.test(n)) return [n, p, Math.sign(x) * BX, y, z]; if (/^(th|sh|ft|to)[LR]$/.test(n)) return [n, p, Math.sign(x) * 0.12, y, z]; return [n, p, x, y, z]; });
 export function buildBrute() {
   const S = setup(BRUTE_BONES), b = new GeoBuilder(), I = S.ids, W = 1.3; legs(b, S, { cloth: C.dwool, w: W, plate: true, x: 0.12 }); arms(b, S, { w: W, x: BX, plate: true });
   b.add(loft(ring(torsoRows(0, 1.24)), 14), { mat: 1, chunk: 1, color: C.mail, skin: S.torso });
