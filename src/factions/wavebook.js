@@ -13,8 +13,11 @@ export const leadOf = (n) => CYCLE[Math.floor((Math.max(1, n) - 1) / NIGHTS) % C
 const fac = (id) => FACTIONS.find((f) => f.id === id);
 export const enemyLevel = (n) => Math.max(0, n - 1) * 0.75 + Math.max(0, n - 5) + Math.max(0, n - 9) * 1.5 + Math.max(0, n - 15) ** 2 * 0.5;
 // strength of a night in thousands; the first twenty are set by hand, later ones grow by a twentieth each
-const MIGHT = [12, 16, 25, 66, 282, 92, 94, 106, 137, 420, 285, 325, 360, 380, 890, 430, 455, 490, 525, 1060];
+const MIGHT = [12, 16, 25, 66, 282, 118, 124, 142, 176, 430, 285, 325, 360, 380, 890, 430, 455, 490, 525, 1060];
 export const budget = (n) => (n <= 20 ? MIGHT[n - 1] : (n % NIGHTS ? 545 * Math.pow(1.047, n - 20) : 1180 * Math.pow(1.05, n - 20))) * 1000;
+// The player brings soldiers, a hero and technology to the later nights, so every man of them is tougher and hits harder; from night 20 on `enemyLevel` alone does it.
+// Measured with tests/exp-campaign.mjs: a sensible player without technology falls around night 15. Commanders take half of the extra health.
+export const vigour = (n) => { const k = Math.min(16, Math.max(0, n - 4)); return { hp: 1 + 0.06 * k, damage: 1 + 0.03 * k, lead: (1 + 0.03 * k) / (1 + 0.06 * k) }; };
 // what the plain numbers do not show: bones that stand up again, the dead that are called back, powder, blows that reach a whole crowd
 const POWER = { bonewarrior: 1.25, bonearcher: 1.2, shieldguard: 1.3, engineer: 3, necromancer: 2, flamecaster: 1.3, winged: 1.3, abomination: 1.1, general: 1.3, lichking: 1.7, warchief: 1.35, overlord: 1.35 };
 export const mightOf = (type, k = 1) => { const d = ENEMIES[type]; return ((d.hp * k * d.dmg) / d.rate) * (POWER[type] || 1); };

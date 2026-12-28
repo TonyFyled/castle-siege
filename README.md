@@ -15,16 +15,37 @@ Play it at https://castle-siege-ochre.vercel.app, or open `castle-siege.html` in
 | --- | --- |
 | Right drag, scroll, W A S D | Turn, zoom and move the camera |
 | 1 to 5 | Archer tower, cannon tower, mage tower, spikes, repair crew |
+| 6, 7 | Ballista tower and holy beacon, once researched |
 | C | Castle upgrades |
 | Q, E, R | Lightning, frost, meteor |
 | T | Boiling oil, once you have bought it |
 | N | Sound the horn and start the night |
-| L | Show the enemy routes |
-| Space | Cinematic camera |
-| P | Pause |
-| Esc | Cancel or close |
+| V | Barracks |
+| Click, drag a box | Select a squad or several |
+| Right click | Give the order that makes sense there: attack, man the wall, repair, stand here |
+| U | Next formation |
+| G | Take control of your hero, or let go |
+| J | Codex of enemies |
+| K | Technology tree, unlocks and deeds |
+| I | Equipment and relics |
+| O | Chronicle of events |
+| P, Esc, H | Pause, close, guide |
 
-Infantry bring ladders. Dark mages throw fireballs, shield their allies and raise skeletons. Rams go for the gate and catapults go for the walls. An ogre leads every fifth night. When a wall falls, the enemy comes through the gap until a crew closes it.
+While you control the hero, W A S D walks, the left button strikes, Q, E and R are the hero's abilities, F is the ultimate and Space dodges.
+
+## What is in it
+
+**Soldiers.** Six classes: swordsmen, spearmen, archers, crossbowmen, knights and engineers. They fight in formation, gain experience, lose their nerve and run when a squad is cut in half. A shield wall halves arrows. A spear wall stops a charge.
+
+**Heroes.** The Warlord, the Archmage, the Ranger and the Paladin. Each has three abilities, an ultimate and a skill tree. They fight on their own until you press G and take over.
+
+**Four enemy armies.** The Iron Legion holds its ranks and breaks walls with powder. The Undead stand up again unless holy light burns them. The Orc Horde comes from several sides at once. The Infernal Legion sets your buildings on fire and flies over the walls. Each army marches for five nights and its commander leads the fifth.
+
+**Events.** Fourteen of them, from rain and fog to a Blood Moon. They change the numbers of the fight: rain drowns fire and helps lightning, a blizzard slows the enemy and feeds your frost.
+
+**A kingdom that remembers.** Every night you survive earns renown, even when the castle falls. Renown buys levels in a technology tree of 33 studies and opens the other heroes. Commanders drop relics. Equipment changes how a hero looks and fights. Progress is saved in your browser.
+
+Infantry bring ladders. Rams go for the gate. When a wall falls, the enemy comes through the gap until a crew closes it.
 
 Quality starts on Auto, which lowers the detail when frames run slow. Pick a level in Settings and it stays there.
 
@@ -38,7 +59,7 @@ npm run build:file   # writes castle-siege.html
 
 ## Test
 
-`npm test` plays the built file in headless Chromium and needs Playwright. The checks measure results, such as wall hit points restored by a crew or damage absorbed by a mage's shield.
+`npm test` plays the built file in headless Chromium and needs Playwright. The checks measure results, such as wall hit points restored by a crew or damage absorbed by a mage's shield. The `tests/exp-*.mjs` files cover the soldiers, heroes, armies, events and progression. `tests/exp-campaign.mjs` plays a whole siege with a scripted player and prints how each night went.
 
 ## Layout
 
@@ -47,12 +68,17 @@ npm run build:file   # writes castle-siege.html
 | `src/core` | Game loop, layout and balance numbers, shared shader code |
 | `src/world` | Terrain, castle, trees, sky and lighting |
 | `src/props` | Courtyard, battlefield wreckage and enemy camp |
-| `src/enemies` | Units, animation, pathfinding and siege engines |
+| `src/enemies` | How enemies move, fight, climb and die |
+| `src/factions` | The four armies, their commanders, the codex and what marches each night |
+| `src/army` | Your soldiers: recruiting, orders, formations, morale |
+| `src/heroes` | The four heroes, their abilities, skill trees and page |
+| `src/events` | Weather, magical nights, caravans and other visitors |
+| `src/progress` | Renown, technology, relics, equipment, saving |
 | `src/defense` | Towers, spells, traps, crews and wall damage |
-| `src/economy` | Gold, waves, building and the interface |
+| `src/economy` | Gold, building and the interface |
 | `src/fx` | Particles, sound, camera, water and post-processing |
 
-All balance numbers are in `src/core/config.js`.
+Balance numbers for towers and gold are in `src/core/config.js`. The strength of each night is in `src/factions/wavebook.js`.
 
 ## Known limits
 

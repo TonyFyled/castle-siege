@@ -1,14 +1,14 @@
 import { ENEMIES, LIMITS, waveBonus, heldBonus } from '@core/config.js';
 import { EV } from '@core/events.js';
 import { clamp } from '@core/utils.js';
-import { composeWave, digestWave } from './wavebook.js';
+import { composeWave, digestWave, vigour } from './wavebook.js';
 // ============================================================================
 // WAVE MANAGER — schedules the groups of the current night, tracks the living, ends the night exactly once.
 // ============================================================================
 const CHUNK = 14, SUMMON_RESERVE = 12, IDLE_LIMIT = 60, STALEMATE_LIMIT = 90;
 
 export function createWaves(game) {
-  const { bus } = game; const cache = new Map(), queue = [], members = new Set(), purged = new WeakSet();
+  const { bus } = game; let zeal = vigour(1); const cache = new Map(), queue = [], members = new Set(), purged = new WeakSet();
   let seed = 1, cur = null, t = 0, endT = 0, idleT = 0, stallT = 0, pollT = 0, musicT = 0, warned = false, breached = false, lastSent = -1, combat = false;
   const book = (n) => { let w = cache.get(n); if (!w) { const T = game.factions && game.factions.tactics; cache.set(n, (w = composeWave(n, seed, T ? T.lanes : null))); } return w; };
 
@@ -24,7 +24,7 @@ export function createWaves(game) {
     },
     begin() {
       if (waves.active) return; if (waves.wave < 1) waves.wave = 1;
-      cur = book(waves.wave); if (game.factions) game.factions.march(cur); queue.length = 0; members.clear(); for (const g of cur.groups) queue.push({ ...g, left: g.count, next: g.t });
+      cur = book(waves.wave); zeal = vigour(waves.wave); game.mods.set('night', { 'enemy.hp': zeal.hp, 'enemy.damage': zeal.damage }); if (game.factions) game.factions.march(cur); queue.length = 0; members.clear(); for (const g of cur.groups) queue.push({ ...g, left: g.count, next: g.t });
       t = -1.2; endT = idleT = stallT = pollT = 0; warned = false; breached = false; lastSent = -1; waves.active = true; waves.total = cur.total; waves.spawned = waves.killed = waves.alive = 0;
       game.audio?.play('warHorn', null, { volume: 1 }); bus.emit(EV.WAVE_START, { wave: waves.wave, lanes: cur.lanes.slice(), boss: cur.boss }); progress();
     },
@@ -37,7 +37,7 @@ export function createWaves(game) {
       for (let i = 0; i < queue.length; i++) {
         const g = queue[i], lead = ENEMIES[g.type].kind === 'boss'; if (g.next > t || (room <= 0 && !lead)) continue;
         const n = lead ? 1 : Math.min(g.left, CHUNK, room); if (n < Math.min(4, g.left)) continue;      // wait until a real squad fits; a commander never waits
-        const lane = game.factions ? game.factions.tactics.redirect(g, cur.faction) : g.lane, made = game.enemies.spawnGroup(g.type, n, lane, { level: cur.level, squad: g.squad, ...(g.opts || {}) }) || [];
+        const lane = game.factions ? game.factions.tactics.redirect(g, cur.faction) : g.lane, made = game.enemies.spawnGroup(g.type, n, lane, { level: cur.level, squad: g.squad, ...(g.opts || {}), ...(lead ? { hp: ((g.opts && g.opts.hp) || 1) * zeal.lead } : null) }) || [];
         for (const e of made) if (e) members.add(e); const k = Math.max(1, made.length); g.left -= k; room -= k; waves.spawned += k; g.next = t + 3.2;
         if (g.left <= 0) queue.splice(i--, 1);
       }
@@ -56,7 +56,7 @@ export function createWaves(game) {
       bus.on(EV.WALL_BREACH, () => { breached = true; }); bus.on(EV.GATE_BREACH, () => { breached = true; }); bus.on(EV.KEEP_DAMAGED, () => { breached = true; });
       bus.on(EV.DAMAGE, () => { combat = true; }); bus.on(EV.ENEMY_KILLED, () => { stallT = 0; pollT = 0; });
     },
-    reset() { waves.wave = 0; waves.active = false; waves.total = waves.spawned = waves.killed = waves.alive = 0; waves.bossAlive = false; queue.length = 0; members.clear(); cache.clear(); cur = null; seed = game.manual ? 1 : 1 + Math.floor(Math.random() * 1e6); },
+    reset() { game.mods.clear('night'); zeal = vigour(1); waves.wave = 0; waves.active = false; waves.total = waves.spawned = waves.killed = waves.alive = 0; waves.bossAlive = false; queue.length = 0; members.clear(); cache.clear(); cur = null; seed = game.manual ? 1 : 1 + Math.floor(Math.random() * 1e6); },
   };
   waves.reset();
   function poll(L) {

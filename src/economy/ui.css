@@ -69,7 +69,7 @@
 .s-hero{position:absolute;left:calc(12px + 13.9em);bottom:12px;width:15.6em}.s-herobar{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);display:none}.heromode .s-herobar{display:block}.heromode .shelf,.heromode .call{display:none!important}
 @media (max-width:1560px){.s-hero{left:12px;bottom:calc(12px + 13.9em);width:13.4em}}
 .s-army{position:absolute;left:12px;top:5.9em;width:21.5em}.s-over{position:absolute;inset:0;pointer-events:none;z-index:0}.s-over>*{pointer-events:none}
-.fac{display:flex;align-items:center;gap:.4em;margin-bottom:.35em!important;color:var(--fac,var(--rub))}.fac b{font-weight:400;font-variant-caps:small-caps;font-size:1.1em;letter-spacing:.03em}.fac .ic{width:1.5em;height:1.5em}
+.fac{display:flex;align-items:center;gap:.4em;margin-bottom:.35em!important;color:color-mix(in srgb,var(--fac,var(--rub)) 52%,#2a1408)}.fac b{font-weight:400;font-variant-caps:small-caps;font-size:1.1em;letter-spacing:.03em}.fac .ic{width:1.5em;height:1.5em}
 /* scouting report and seal */
 .call{position:absolute;right:14px;bottom:12px;width:18.6em;display:none;justify-items:end;gap:.35em}.call.on{display:grid}.crowded .scout{opacity:0;visibility:hidden}.scout{transition:opacity .3s;position:relative;width:100%;padding:.85em 1.1em .95em 1.2em;pointer-events:auto}
 .scout h3,.book h2,.chronicle h2{font-weight:400;font-size:1.42em;line-height:1.05}.cap{color:var(--rub);font-size:1.38em;line-height:.8;padding-right:.02em}
