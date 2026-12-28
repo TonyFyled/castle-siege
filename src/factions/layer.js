@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 // ============================================================================
 // SURFACE PATTERNS OF THE FOUR ARMIES — one extra layer on top of the armour material, chosen per vertex by the GeoBuilder `chunk`:
 //   13 iron device on shields and tabards (uv 0..1)      17 iron gonfalon   18 orc war hide   19 grave banner   23 burning banner (17-19, 23 flutter with uv.y)
@@ -10,7 +11,7 @@ float fcSeg(vec2 p, vec2 a, vec2 b){ vec2 pa=p-a, ba=b-a; return length(pa-ba*cl
 float fcBox(vec2 p, vec2 b){ vec2 d=abs(p)-b; return length(max(d,0.))+min(max(d.x,d.y),0.); }
 // the legion's device: a sword standing in a cog, under two bent bars
 float fcIron(vec2 p){ float a=atan(p.y,p.x), r=length(p), d=abs(r-.40)-.055-.045*smoothstep(-.2,.3,cos(a*8.))*step(.40,r); d=max(d,.10-abs(p.x));
-  d=min(d,fcBox(p-vec2(0.,-.06),vec2(.050,.62))); d=min(d,fcBox(p-vec2(0.,.34),vec2(.20,.040))); d=min(d,max(abs(p.x)-.05-max(0.,p.y+.80)*.0,abs(p.y+.70)-.06)); return d; }
+  d=min(d,fcBox(p-vec2(0.,-.06),vec2(.050,.62))); d=min(d,fcBox(p-vec2(0.,.34),vec2(.20,.040))); d=min(d,max(abs(p.x)-.05,abs(p.y+.70)-.06)); return d; }
 float fcSkull(vec2 p){ float d=length(p*vec2(1.,.92)-vec2(0.,.16))-.40; d=min(d,fcBox(p-vec2(0.,-.26),vec2(.20,.16))-.05); d=max(d,.105-length((abs(p.x)*vec2(1.,0.)+vec2(0.,p.y))-vec2(.165,.10))); d=max(d,.05-length(p-vec2(0.,-.10))); return d; }
 vec4 fcCell(vec3 O, vec3 w, float k){ vec2 u=w.y>max(w.x,w.z)?O.xz:w.z>w.x?O.xy:O.zy; return texture2D(uCellTex,u*k); }
 `;
@@ -38,10 +39,17 @@ const FRAG = /* glsl */`
       c=vec3(.028,.031,.034)*clamp(shade*2.,.5,1.8); float d=min(fcSkull(p*1.15),abs(length(p)-.72)-.022); float ink=smoothstep(.05,-.03,d); e+=vec3(.16,1.05,.62)*ink*(.55+.25*sin(uTime*1.3+uv.y*6.)); c=mix(c,vec3(.05,.16,.11),ink); }
     else if(pat==23.){ float n=vnoise(uv*vec2(6.,8.)+vec2(seed*9.,-uTime*.12))*.65+vnoise(uv*vec2(17.,21.)+vec2(0.,-uTime*.3))*.35, l=n-(uv.y*1.05-.32); if(l<0.) discard; c=vec3(.045,.018,.014)*clamp(shade*1.8,.5,1.6); vec2 p=(uv*2.-1.)*vec2(1.,-1.4)+vec2(0.,-.05); float h=min(abs(fcSeg(vec2(abs(p.x),p.y),vec2(.0,-.5),vec2(.42,.1)))-.06,abs(fcSeg(vec2(abs(p.x),p.y),vec2(.42,.1),vec2(.2,.62)))-.05); e+=vec3(2.6,.62,.08)*smoothstep(.04,-.02,h)*.55; e+=vec3(4.2,1.15,.14)*smoothstep(.10,.0,l); c*=smoothstep(.0,.25,l); }
     else if(pat==20.){ vec4 ce=fcCell(O*vec3(1.,1.,1.),w,.62); float id=ce.b; vec3 a=mix(vec3(.30,.33,.25),vec3(.36,.28,.29),step(.5,id)), b2=mix(vec3(.21,.26,.23),vec3(.42,.38,.30),fract(id*7.)); c=mix(a,b2,step(.35,fract(id*3.7)))*mix(.62,1.15,nA.r)*mix(.8,1.1,nB.r); c=mix(c,vec3(.17,.10,.14),smoothstep(.55,.85,nA.b)*.55); float seam=smoothstep(.050,.018,ce.g); float st=smoothstep(.12,.03,ce.g)*smoothstep(.55,.85,sin((O.x+O.y*1.3+O.z)*95.)); c=mix(c,vec3(.050,.022,.022),seam*.9); c=mix(c,vec3(.035,.030,.026),st*.9); c*=1.-.6*occ; s.roughness=mix(.38,.62,nB.b); }
-    else if(pat==25.){ vec4 ce=fcCell(O+nA.rgb*.04,w,1.15); float cr=smoothstep(.055,.012,ce.g)*smoothstep(.42,.70,nA.r*.6+nA.b*.5); c=mix(c,c*.35,cr); e+=vCol*0.+vec3(.12,1.35,.80)*cr*(.8+.35*sin(uTime*1.9+O.y*3.+seed*20.)); }
+    else if(pat==25.){ vec4 ce=fcCell(O+nA.rgb*.04,w,1.15); float cr=smoothstep(.055,.012,ce.g)*smoothstep(.42,.70,nA.r*.6+nA.b*.5); c=mix(c,c*.35,cr); e+=vec3(.12,1.35,.80)*cr*(.8+.35*sin(uTime*1.9+O.y*3.+seed*20.)); }
     else if(pat==26.){ float f=triTex(uNoiseTex,O*vec3(3.2,3.2,3.2)+vec3(0.,-uTime*1.1,-uTime*1.6),w).r*.62+triTex(uNoiseTex,O*8.+vec3(uTime*.7,-uTime*2.1,0.),w).b*.5, g=smoothstep(.20,1.02,f+edge*.22); c=vec3(.03,.012,.008); e+=mix(vec3(1.5,.20,.015),vec3(5.2,1.95,.36),g*g)*(g*.9+.32); s.metalness=.2; s.roughness=.8; }
     else if(pat==27.){ float st=smoothstep(.42,.62,.5+.5*sin(O.z*21.+nA.r*7.+abs(O.x)*4.))*smoothstep(.2,.7,s.ON.y*.5+.5); vec3 g=vCol*mix(.62,1.25,nA.r)*mix(.75,1.15,nB.r); c=mix(g,g*.22,st*.8); c*=1.-.5*occ; s.roughness=.9; }
     s.albedo=mix(s.albedo,c,pat==16.?1.:keep); s.emissive+=e*(1.-.85*max(vFx.y,vFx.w));
   }
 `;
 export const factionLayer = () => ({ uniforms: {}, fragmentPars: PARS, vertexPosition: VPOS, fragment: FRAG });
+// A commander has to be read from the battlements at night: his own colours carry a little light, and worn edges and the outline shine in the colour of his army.
+// Fades with daylight, frost and dissolving; one program for all four, the colour is a uniform.
+const LEAD = /* glsl */`
+  { float nv=max(dot(s.normal,s.V),0.), k=uNight*(1.-max(vFx.w,vFx.y*.7)), up=.6+.4*smoothstep(-.4,.8,s.normal.y), open=1.-.75*vOcc.x;
+    s.emissive+=s.albedo*vec3(.36,.37,.42)*k*up*open+uLead*k*open*(pow(1.-nv,2.6)*.34+smoothstep(.35,.9,vOcc.y)*.10); }
+`;
+export const leaderLayer = (color) => ({ uniforms: { uLead: { value: new THREE.Color(color) } }, fragmentPars: 'uniform vec3 uLead;', fragment: LEAD });

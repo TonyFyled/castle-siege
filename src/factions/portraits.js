@@ -6,7 +6,7 @@ import { LOOK_BOOK } from './looks.js';
 // ============================================================================
 const W = 260, H = 320, LAYER = 10, AT = { x: 0, y: 150, z: 30 };
 // height of the frame in body heights, turn, guard, wings
-const POSE = { troll: { f: 1.12 }, warbeast: { f: 1.55, yaw: 0.75 }, hellhound: { f: 1.65, yaw: 0.8 }, winged: { f: 1.75, yaw: 0.35, air: 1, up: 0.1 }, logcrew: { f: 3.6, yaw: 0.8, up: -0.1 }, stonethrower: { f: 1.7, yaw: 0.75 }, heavyram: { f: 1.65, yaw: 0.75 }, wraith: { f: 1.15 }, bonegiant: { f: 1.14 }, overlord: { f: 1.5, up: 0.06, air: 0.85, yaw: -0.2 }, lichking: { f: 1.35, up: 0.06 }, warchief: { f: 1.32, up: 0.05 }, general: { f: 1.3, up: 0.05 } };
+const POSE = { troll: { f: 1.12 }, warbeast: { f: 1.85, yaw: 0.75 }, hellhound: { f: 1.65, yaw: 0.8 }, winged: { f: 1.75, yaw: 0.35, air: 1, up: 0.1 }, logcrew: { f: 4.2, yaw: 0.8, up: -0.1 }, stonethrower: { f: 1.7, yaw: 0.75 }, heavyram: { f: 1.65, yaw: 0.75 }, wraith: { f: 1.15 }, bonegiant: { f: 1.14 }, overlord: { f: 1.5, up: 0.06, air: 0.85, yaw: -0.2 }, lichking: { f: 1.52, up: 0.12 }, necromancer: { f: 1.45, up: 0.08 }, warchief: { f: 1.32, up: 0.05 }, general: { f: 1.3, up: 0.05 } };
 export class Stills {
   constructor(game) { this.game = game; this.pics = {}; this.todo = []; this.cam = this.rt = null; }
   want(types) { for (const t of types) if (!this.pics[t] && !this.todo.includes(t)) this.todo.push(t); }
