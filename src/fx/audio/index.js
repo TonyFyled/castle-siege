@@ -19,7 +19,7 @@ const D = {
   magicCast: [0.55, 0.09, 3, 28, 0.3, 0.06], summon: [0.8, 0.4, 2, 42, 0.45, 0.04], shieldUp: [0.55, 0.2, 2, 28, 0.35, 0.04], ramHit: [1.0, 0.2, 3, 50, 0.32, 0.05], gateBreak: [1.15, 0.6, 1, 70, 0.42, 0.03], portcullis: [0.75, 0.6, 1, 42, 0.3, 0.02], oilPour: [0.6, 0.3, 2, 24, 0.1, 0.05], sizzle: [0.5, 0.12, 3, 22, 0.08, 0.08],
   spikes: [0.55, 0.09, 3, 20, 0.08, 0.08], hammer: [0.42, 0.08, 4, 22, 0.14, 0.05], build: [0.65, 0.12, 2, 30, 0.16, 0.05], upgrade: [0.55, 0.15, 1, 30, 0.3, 0], sell: [0.5, 0.1, 2, 30, 0.12, 0.03], coin: [0.35, 0.09, 3, 30, 0.08, 0.05], uiClick: [0.42, 0.03, 2, 30, 0, 0.02], uiHover: [0.3, 0.045, 1, 30, 0, 0.03], uiDeny: [0.5, 0.15, 1, 30, 0, 0],
   warHorn: [0.8, 1.5, 1, 90, 0.55, 0.02], victory: [0.8, 2, 1, 90, 0.4, 0], defeat: [0.85, 3, 1, 90, 0.5, 0], bell: [0.6, 0.6, 1, 80, 0.45, 0], charge: [0.5, 0.15, 2, 28, 0.25, 0.05], splash: [0.55, 0.1, 3, 24, 0.12, 0.09], footstep: [0.16, 0.05, 4, 10, 0.02, 0.12],
-  owl: [0.35, 3, 1, 40, 0.5, 0.05], bird: [0.3, 0.3, 6, 26, 0.18, 0.08], shout: [0.4, 0.25, 6, 30, 0.35, 0.06], drumLow: [1, 0, 2, 60, 0.4, 0.01], drumMid: [1, 0, 2, 60, 0.35, 0.02], drumRim: [1, 0, 2, 60, 0.2, 0.03], drumRoll: [1, 0, 1, 60, 0.35, 0], lowBrass: [1, 0, 1, 60, 0.5, 0],
+  owl: [0.35, 3, 1, 40, 0.5, 0.05], bird: [0.3, 0.3, 6, 26, 0.18, 0.08], shout: [0.4, 0.25, 6, 30, 0.35, 0.06], drumLow: [1, 0, 2, 60, 0.4, 0.01], drumMid: [1, 0, 2, 60, 0.35, 0.02], drumRim: [1, 0, 2, 60, 0.2, 0.03], drumRoll: [1, 0, 1, 60, 0.35, 0], lowBrass: [1, 0, 1, 60, 0.5, 0], anvil: [0.8, 0, 2, 60, 0.4, 0.02], toll: [0.9, 0, 1, 60, 0.6, 0], hideDrum: [1, 0, 2, 60, 0.4, 0.02], chant: [0.9, 0, 2, 60, 0.6, 0.01],
 };
 const LOOP_REF = { fire: 11, river: 34, army: 48, rumble: 40, hum: 16 }; const MAXV = 40;
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
@@ -132,7 +132,7 @@ export function createAudio(game, cameraCtl) {
       document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) { try { const p = ctx.suspend(); if (p && p.catch) p.catch(() => {}); } catch { /* offline context */ } } else resume(); }); music.postInit(EV);
     },
     reset() { for (const v of voices.slice()) if (v.name !== 'uiClick') drop(v, 0.12); for (const l of [...loops]) if (!l.own) { l.dead = true; loops.delete(l); if (l.s) { l.g.gain.setTargetAtTime(0, ctx.currentTime, 0.1); l.s.stop(ctx.currentTime + 0.7); const e = l.end; l.s.onended = () => e.disconnect(); } } amb.armyN = 0; amb.scan = 0; music.reset(); },
-    stats: () => ({ ctx: ctx ? ctx.state : failed ? 'unavailable' : 'locked', voices: voices.length, loops: loops.size, queued: queue.length, worker: done ? 'finished' : worker ? 'busy' : 'none', pending, intensity: +music.level.toFixed(2) }), get context() { return ctx; }, get nodes() { return N; },
+    stats: () => ({ ctx: ctx ? ctx.state : failed ? 'unavailable' : 'locked', voices: voices.length, loops: loops.size, queued: queue.length, worker: done ? 'finished' : worker ? 'busy' : 'none', pending, intensity: +music.level.toFixed(2), score: music.style, bossScore: music.boss }), get context() { return ctx; }, get nodes() { return N; },
   };
   return audio;
 }
