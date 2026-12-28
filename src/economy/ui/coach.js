@@ -19,8 +19,8 @@ export function createCoach(game, root, ui, hud) {
   function end() { if (i < 0) return; i = -1; el.classList.remove('on'); ring.classList.remove('on'); ui.prefs.coached = true; ui.savePrefs(); }
   const locate = () => pin(STEPS[i].on && STEPS[i].on());
   function pin(tg) {
-    const W = innerWidth, H = innerHeight, b = el.getBoundingClientRect(); let x, y; if (!tg || !tg.offsetParent) { ring.classList.remove('on'); x = 14; y = H * 0.13; }
-    else { const r = tg.getBoundingClientRect(); ring.classList.add('on'); ring.style.cssText = `left:${r.left - 7}px;top:${r.top - 7}px;width:${r.width + 14}px;height:${r.height + 14}px`; x = r.left + r.width / 2 - b.width / 2; y = r.top - b.height - 22; if (r.left > W * 0.6) { const c = hud.muster.getBoundingClientRect(); x = c.right - b.width; y = c.top - b.height - 14; } }
+    const W = innerWidth, H = innerHeight, b = el.getBoundingClientRect(); const pl = root.querySelector('.armyhud'); let x, y; if (!tg || !tg.offsetParent) { ring.classList.remove('on'); x = 14; y = pl && pl.offsetParent ? pl.getBoundingClientRect().bottom + 12 : H * 0.13; }
+    else { const r = tg.getBoundingClientRect(); ring.classList.add('on'); ring.style.cssText = `left:${r.left - 7}px;top:${r.top - 7}px;width:${r.width + 14}px;height:${r.height + 14}px`; x = r.left + r.width / 2 - b.width / 2; y = r.top - b.height - 22; if (pl && pl.contains(tg)) y = pl.getBoundingClientRect().bottom + 12; else if (y < 90) y = r.bottom + 24; const q = pl && pl.offsetParent && !pl.contains(tg) && pl.getBoundingClientRect(); if (q && x < q.right && Math.max(90, y) < q.bottom) { x = r.right + 18; y = r.top; } if (r.left > W * 0.6) { const c = hud.muster.getBoundingClientRect(); x = c.right - b.width; y = c.top - b.height - 14; } }
     el.style.left = Math.round(Math.max(12, Math.min(W - b.width - 12, x))) + 'px'; el.style.top = Math.round(Math.max(90, Math.min(H - b.height - 12, y))) + 'px';
   }
   return { get running() { return i >= 0; }, get teaching() { return cur && cur.id; }, lesson, start() { if (!ui.prefs.coached) step(0); }, step, end, update(rdt) {
