@@ -9,7 +9,7 @@ import { createStoneMaterial, createWoodMaterial, createIronMaterial, grainUV } 
 // shader does construction, upgrades, aiming, recoil and the full rigid-part collapse. Shadows follow because the depth pass runs the same code.
 // Part attributes:  aCtr (centre.xyz, breakAt)   aPart (track -1..2, minLevel, maxLevel, mover)
 // Instance:         iState (build 0..1, collapse seconds, seed, loosen)   iLvl (track levels, damage row)   iAux (cannon: yaw,pitch,recoil,- | mage: rgb,charge)
-// movers: 0 static, 1 yaw, 2 yaw+pitch+recoil, 3/4/5 orrery rings, 6 crystal, 7 orbiting shards, 9 hidden core (never seen while building or falling)
+// movers: 0 static, 1 yaw, 2 yaw+pitch+recoil, 3/4/5 orrery rings, 6 crystal, 7 orbiting shards, 8/10/11/12 great crossbow (slider, arms, string, bolt), 9 hidden core (never seen while building or falling)
 // ============================================================================
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _v = new THREE.Vector3(), _n = new THREE.Vector3(), _nm = new THREE.Matrix3(), _c = new THREE.Color(), _bb = new THREE.Box3();
 class Buf { constructor() { this.P = []; this.N = []; this.U = []; this.C = []; this.K = []; this.R = []; this.M = []; this.I = []; this.n = 0; } }
@@ -72,17 +72,21 @@ attribute vec4 aCtr, aPart, iState, iLvl, iAux; uniform highp sampler2D uDmgTex;
 #ifndef USE_COLOR
   attribute vec3 color;
 #endif
-mat3 rgR; vec3 rgT, rgC, rgP; float rgS; bool rgMove;
+mat3 rgR; vec3 rgT, rgC, rgP, rgL; float rgS; bool rgMove;
 mat3 rgAx(vec3 a,float t){ float c=cos(t),s=sin(t),k=1.-c; return mat3(c+a.x*a.x*k,a.y*a.x*k+a.z*s,a.z*a.x*k-a.y*s, a.x*a.y*k-a.z*s,c+a.y*a.y*k,a.z*a.y*k+a.x*s, a.x*a.z*k+a.y*s,a.y*a.z*k-a.x*s,c+a.z*a.z*k); }
 `;
 const RIG_MAIN = /* glsl */`{
   vRow=iLvl.w; vDmg=texelFetch(uDmgTex,ivec2(0,int(iLvl.w+.5)),0); vPM=aMat; vPC=color; vAux=iAux; vBuild=iState.x;
-  rgS=1.; rgT=vec3(0.); rgC=aCtr.xyz; rgP=vec3(0.); rgR=mat3(1.); float hs=hash31(aCtr.xyz*3.71+1.3), hs2=hash31(aCtr.zxy*5.13+7.7);
+  rgS=1.; rgT=vec3(0.); rgL=vec3(0.); rgC=aCtr.xyz; rgP=vec3(0.); rgR=mat3(1.); float hs=hash31(aCtr.xyz*3.71+1.3), hs2=hash31(aCtr.zxy*5.13+7.7);
   if(aPart.x>-.5){ float L=aPart.x<.5?iLvl.x:aPart.x<1.5?iLvl.y:iLvl.z; float k=min(clamp(L-aPart.y+1.,0.,1.),clamp(aPart.z+1.-L,0.,1.)); rgS*=k*k*(3.-2.*k)*(1.+.22*sin(k*3.14159)); }
   if(aCtr.w>0.&&vDmg.x>aCtr.w) rgS=0.;
-  if(aPart.w>8.5){ if(iState.x<.96||iState.y>0.) rgS=0.; } else if(aPart.w>.5){ rgP=uPivot;
+  if(aPart.w>8.5&&aPart.w<9.5){ if(iState.x<.96||iState.y>0.) rgS=0.; } else if(aPart.w>.5){ rgP=uPivot;
     if(aPart.w<1.5){ rgR=rgAx(vec3(0.,1.,0.),iAux.x); rgP=vec3(0.); }
     else if(aPart.w<2.5){ rgR=rgAx(vec3(0.,1.,0.),iAux.x)*rgAx(vec3(1.,0.,0.),-iAux.y); rgP=uPivot; rgT+=rgR*vec3(0.,0.,-iAux.z); }
+    else if(aPart.w>7.5){ // the great crossbow: iAux.w = how far it is drawn. 8 slider, 10 bow arms, 11 string, 12 the bolt on the slider
+      rgR=rgAx(vec3(0.,1.,0.),iAux.x)*rgAx(vec3(1.,0.,0.),-iAux.y); rgT+=rgR*vec3(0.,0.,-iAux.z); float dr=iAux.w, ax=abs(position.x), sx=sign(position.x);
+      if(aPart.w<8.5) rgL=vec3(0.,0.,-1.7*dr); else if(aPart.w<10.5){ float q=clamp((ax-.45)/1.85,0.,1.); rgL=vec3(-sx*.42*q*q,0.,-.95*q*q)*dr; }
+      else if(aPart.w<11.5){ float q=clamp(ax/2.3,0.,1.); rgL=vec3(-sx*.42*q,0.,mix(-1.7,-.95,q))*dr; } else { rgL=vec3(0.,0.,-1.7*dr); rgS*=smoothstep(.55,.72,dr); } }
     else { float t=uTime*(1.+2.2*iAux.w)+iState.z*40.;
       if(aPart.w<3.5) rgR=rgAx(vec3(0.,1.,0.),t*.35)*rgAx(normalize(vec3(1.,0.,.3)),.42+.1*sin(t*.5));
       else if(aPart.w<4.5) rgR=rgAx(normalize(vec3(.2,1.,.1)),-t*.55)*rgAx(vec3(0.,0.,1.),.9);
@@ -104,7 +108,7 @@ export function rigLayer(dmg, { pivot = [0, 0, 0], height = 12, extraFrag = '' }
     uniforms: { ...dmg.uniforms, uPivot: { value: new THREE.Vector3(...pivot) }, uRigH: { value: height } },
     varyings: 'varying float vRow; varying vec4 vDmg; varying float vPM; varying vec3 vPC; varying vec4 vAux; varying float vBuild;',
     vertexPars: RIG_VERT, vertexMain: RIG_MAIN, vertexNormal: 'objectNormal=rgR*objectNormal;',
-    vertexPosition: 'transformed=(rgC-rgP); transformed=rgR*(transformed+(position-rgC)*rgS)+rgP+rgT; if(rgS<.002) transformed=vec3(0.,-60.,0.);',
+    vertexPosition: 'transformed=(rgC-rgP); transformed=rgR*(transformed+rgL+(position-rgC)*rgS)+rgP+rgT; if(rgS<.002) transformed=vec3(0.,-60.,0.);',
     fragment: `s.albedo*=vPC; ${extraFrag}`,
   };
 }

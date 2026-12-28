@@ -13,7 +13,7 @@ import * as dom from './ui/dom.js';
 // UI ROOT — assembles the war ledger, owns the keyboard, toasts, banners, preferences and pause bookkeeping.
 // ============================================================================
 const STORE = 'cs_prefs', DEFAULTS = { quality: null, master: 0.8, music: 0.6, sfx: 0.9, shake: 1, fps: false, coached: false, best: 0 };
-const BUILD_KEYS = { Digit1: 'archer', Digit2: 'cannon', Digit3: 'mage', Digit4: 'spikes', Digit5: 'repair', Numpad1: 'archer', Numpad2: 'cannon', Numpad3: 'mage', Numpad4: 'spikes', Numpad5: 'repair' };
+const BUILD_KEYS = { Digit1: 'archer', Digit2: 'cannon', Digit3: 'mage', Digit4: 'spikes', Digit5: 'repair', Numpad1: 'archer', Numpad2: 'cannon', Numpad3: 'mage', Numpad4: 'spikes', Numpad5: 'repair', Digit6: 'ballista', Digit7: 'beacon', Numpad6: 'ballista', Numpad7: 'beacon' };
 
 export function createUI(game) {
   const { bus } = game; let root, hud, panel, markers, map, menus, coach, toasts, banner, bT, bS, fps, hint, bannerT = 0, userPause = false, tipT = 0, fpsT = 0, unlocked = false; const recent = new Map(), hot = new Map(), late = []; let left = null;
@@ -87,12 +87,13 @@ export function createUI(game) {
   function onKey(e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return; unlock(); const c = e.code;
     if (menus.active) { // a page is open: nothing reaches the battlefield
+      if (menus.key(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
       if (c === 'Escape') { e.preventDefault(); menus.back(); } else if (c === 'Tab') menus.trap(e); else if ((c === 'ArrowDown' || c === 'ArrowUp') && document.activeElement?.type !== 'range') { e.preventDefault(); menus.arrows(c === 'ArrowDown' ? 1 : -1); } else if (c === 'KeyH' && menus.active === 'guide') menus.back();
       e.stopImmediatePropagation(); return;
     }
     const f = document.activeElement; if ((c === 'Space' || c === 'Enter') && f && f.tagName === 'BUTTON' && root.contains(f)) { e.stopImmediatePropagation(); return; }
     if (!game.state.playing) return; const B = game.build; if (hot.has(c)) { if (e.repeat) return; const used = hot.get(c)(e); hud.refresh(); if (used !== false) return; } if (game.input.mode === 'hero' && c !== 'Escape' && !['Tab', 'KeyP', 'KeyH', 'KeyM', 'KeyN', 'KeyL'].includes(c)) return; if (c === 'BracketLeft') return B.rotate(-1); if (c === 'BracketRight') return B.rotate(1); if (c === 'Tab') { e.preventDefault(); if (!e.repeat) ui.cycleSpeed(); return; } if (e.repeat) return;
-    if (BUILD_KEYS[c]) { B.begin(BUILD_KEYS[c]); hud.refresh(); return; }
+    if (BUILD_KEYS[c]) { if (B.known(BUILD_KEYS[c])) B.begin(BUILD_KEYS[c]); hud.refresh(); return; }
     switch (c) {
       case 'Escape': e.preventDefault(); if (B.cancel()) break; if (game.cameraCtl?.intro) { game.cameraCtl.stop(); break; } if (left && left.id !== 'ledger') { const f = left.close; left = null; f(); break; } if (game.cameraCtl?.mode === 'cinematic') { game.cameraCtl.setMode('strategic'); break; } if (panel.castleOpen) { panel.close(); break; } if (B.selected) { B.select(null); break; } ui.openMenu(); break;
       case 'KeyQ': B.aim('lightning'); break; case 'KeyE': B.aim('frost'); break; case 'KeyR': B.aim('meteor'); break; case 'KeyT': B.oil(); break;

@@ -16,7 +16,7 @@ const STATE = { idle: 'Waiting', forming: 'Forming ranks', approaching: 'Advanci
 const SIDE = { 'front-left': 'South-west wall', 'front-right': 'South-east wall', left: 'West wall', right: 'East wall', 'back-left': 'North-west wall', 'back-right': 'North-east wall', back: 'North wall' };
 export const nameOf = (e) => (e.kind === 'wall' ? SIDE[e.def.side] || 'Curtain wall' : e.kind === 'gate' ? 'Main gate' : e.kind === 'keep' ? 'The Keep' : e.name || e.def.name);
 const TRACK_ICON = { range: 'range', rate: 'rate', damage: 'damage', cooldown: 'cooldown', power: 'power', speed: 'speed' };
-export const fmt = (type, k, v) => (type === 'cannon' && k === 'rate' ? `${(1 / v).toFixed(1)} s` : k === 'rate' ? `${v.toFixed(2)}/s` : k === 'cooldown' ? `${Math.round(v * 100)}%` : k === 'power' ? `×${+v.toFixed(2)}` : k === 'range' ? `${Math.round(v)} m` : k === 'speed' ? `${+v.toFixed(1)}/s` : Math.round(v * 10) / 10);
+export const fmt = (type, k, v) => ((type === 'cannon' || type === 'ballista' || type === 'beacon') && k === 'rate' ? `${(1 / v).toFixed(1)} s` : k === 'rate' ? `${v.toFixed(2)}/s` : k === 'cooldown' ? `${Math.round(v * 100)}%` : k === 'power' ? `×${+v.toFixed(2)}` : k === 'range' ? `${Math.round(v)} m` : k === 'speed' ? `${+v.toFixed(1)}/s` : Math.round(v * 10) / 10);
 const pips = (l, n = 3) => `<span class="pips">${Array.from({ length: n }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span>`;
 const coin = icon('gold', 'coin');
 
@@ -34,6 +34,11 @@ export function createPanel(game, root, ui) {
   const castleTrack = (k, ic) => { const U = CASTLE_UPGRADES[k], L = () => game.defense.upgrades[k] || 0, show = (v) => (k === 'oil' ? (v ? `${v} dmg` : 'None') : `×${v}`); return track(ic, U.name, L, () => show(U.values[L()]), () => (L() < 3 ? show(U.values[L() + 1]) : null), () => eco.castleCost(k), () => eco.buyCastle(k), U.desc); };
   const crewTrack = (c, i) => { const T = STRUCTURES.repair.tracks.speed; return track('repair', `Crew ${i + 1}`, () => c.levels.speed, () => fmt('repair', 'speed', T.values[c.levels.speed]), () => (c.levels.speed < 3 ? fmt('repair', 'speed', T.values[c.levels.speed + 1]) : null), () => eco.upgradeCost(c, 'speed'), () => eco.upgrade(c, 'speed')); };
   // what research, relics and weather do to this tower's numbers right now
+  // what the levels alone do not say
+  const EXTRA = {
+    ballista: (e) => [['Armour ignored', () => `${Math.round(e.def.pen * 100)}%`], ['Against giants', () => `×${e.def.bigGame}`]],
+    beacon: (e) => [['Blessed ground', () => `${Math.round(D().towers.blessing(e))} m`], ['Heals troops', () => `${(e.def.heal * D().stat(e, 'power')).toFixed(1)}/s`], ['Mends stone', () => `${(e.def.mend * D().stat(e, 'power')).toFixed(1)}/s`]],
+  }, D = () => game.defense, ward = (key) => (game.mods.flag('castle.barrier') ? [['Arcane ward', () => `${Math.round(D().barrier.share(key) * 100)}%`]] : []);
   const eff = (s, k) => { const v = s.def.tracks[k].values[s.levels[k]]; return v ? game.defense.stat(s, k) / v : 1; };
   function head(ic, title, sub) { return h('header', null, h('span', { class: 'crest', html: ic }), h('div', null, h('h3', null, title), sub ? h('p', null, sub) : null), button('x', 'Close', icon('close'), () => (cur === 'castle' ? P.close() : game.build.select(null)))); }
   let armed = 0; const kinds = {};
@@ -45,13 +50,13 @@ export function createPanel(game, root, ui) {
       const b = button('wide repairb', 'Repair everything', `${icon('repair')}<span></span>`, () => { if (eco.repairAll()) update(); }), s = b.querySelector('span'); live.push(() => { const c = eco.repairAllCost(), day = game.state.building; txt(s, !c ? 'Castle and towers are whole' : day ? `Repair everything for ${c} gold` : 'Repairs for coin resume at dawn'); cls(b, 'off', !c || !day); attr(b, 'aria-disabled', !c || !day); }); body.push(b);
       const crews = D.crews; body.push(h('h4', { class: 'sect' }, crews.length ? 'Repair crews' : 'No repair crews yet')); if (crews.length) crews.forEach((c, i) => body.push(crewTrack(c, i))); else body.push(h('p', { class: 'note' }, 'Hire masons from the shelf below, or press 5. They mend walls by night as well as by day.'));
     } else if (e.kind === 'tower') {
-      const T = e.def.tracks; body.push(head(icon(e.type), e.def.name, e.def.desc), health(e), facts([['Kills', () => num(e.kills || 0)], ['Worth', () => `${num(eco.invested(e))} gold`]]));
+      const T = e.def.tracks; body.push(head(icon(e.type), e.def.name, e.def.desc), health(e), facts([['Kills', () => num(e.kills || 0)], ['Worth', () => `${num(eco.invested(e))} gold`], ...(EXTRA[e.type]?.(e) || [])]));
       for (const k in T) body.push(track(TRACK_ICON[k], T[k].label, () => e.levels[k], () => fmt(e.type, k, T[k].values[e.levels[k]] * eff(e, k)), () => (e.levels[k] < 3 ? fmt(e.type, k, T[k].values[e.levels[k] + 1] * eff(e, k)) : null), () => eco.upgradeCost(e, k), () => eco.upgrade(e, k)));
       const r = repairRow(e); live.push(() => cls(r, 'hide', e.maxHp - e.hp < 1)); body.push(r, sellRow(e));
     } else if (e.kind === 'trap') body.push(head(icon('spikes'), e.def.name, e.def.desc), health(e, 'Stakes'), facts([['Wounds', () => `${e.def.contactDamage} a step`], ['Blows left', () => num(e.uses ?? e.usesLeft ?? Math.ceil((e.hp / e.maxHp) * e.def.uses))]]), sellRow(e));
     else if (e.kind === 'wall') body.push(head(icon('wall'), nameOf(e), `Section ${e.index + 1} of ${game.world.walls.length}`), health(e), facts([['State', () => stageName(e)]]), repairRow(e), castleTrack('walls', 'wall'));
-    else if (e.kind === 'gate') body.push(head(icon('gate'), 'Main gate', 'Oak, iron, and the weakest stretch of the wall'), health(e), facts([['State', () => stageName(e)]]), repairRow(e), castleTrack('gate', 'gate'), castleTrack('oil', 'oil'));
-    else if (e.kind === 'keep') body.push(head(icon('keep'), 'The Keep', 'If it falls, the siege is lost'), health(e), repairRow(e), button('wide', 'Open the castle ledger', `${icon('castle')}<span>Open the castle ledger</span>`, () => P.toggleCastle()));
+    else if (e.kind === 'gate') body.push(head(icon('gate'), 'Main gate', 'Oak, iron, and the weakest stretch of the wall'), health(e), facts([['State', () => stageName(e)], ...ward('gate')]), repairRow(e), castleTrack('gate', 'gate'), castleTrack('oil', 'oil'));
+    else if (e.kind === 'keep') body.push(head(icon('keep'), 'The Keep', 'If it falls, the siege is lost'), health(e), ...(ward('keep').length ? [facts(ward('keep'))] : []), repairRow(e), button('wide', 'Open the castle ledger', `${icon('castle')}<span>Open the castle ledger</span>`, () => P.toggleCastle()));
     else if (e.kind === 'worker') { const c = e.crew || e, i = Math.max(0, D.crews.indexOf(c)); body.push(head(icon('repair'), `Repair crew ${i + 1}`, STRUCTURES.repair.desc)); if (c.levels) body.push(crewTrack(c, i)); }
     else if (kinds[e.kind]) body.push(...kinds[e.kind](e, kit));
     else if (e.team !== 'attacker') { el.classList.remove('on'); return; }

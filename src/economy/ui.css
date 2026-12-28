@@ -52,6 +52,9 @@
 .cs .tile{position:relative;width:4.75em;height:4.95em;display:grid;justify-items:center;align-content:center;gap:.22em;padding-top:.5em;background:radial-gradient(90% 80% at 50% 25%,#3c3023,#1b140e 90%);box-shadow:inset 0 1px 0 rgba(226,203,158,.2),inset 0 -9px 12px -8px #000}
 .tile .ic{width:2.45em;height:2.45em;color:#e0d0aa;transition:transform .12s}.tile:hover{background:radial-gradient(90% 80% at 50% 25%,#55432f,#251b12 90%)}.tile:hover .ic{transform:translateY(-1px)}.tile:active .ic{transform:translateY(1px)}
 .hk{position:absolute;top:.2em;left:.42em;font-style:normal;font-size:.92em;color:var(--dim);line-height:1.2}.cost{font-size:1.08em;color:var(--candle);line-height:1.1}.cost.word{font-size:.98em;color:var(--dim);font-variant-caps:all-small-caps;letter-spacing:.05em}
+.cs .tile.unknown{display:none}
+/* eight tiles: a little narrower, so the shelf still clears the map */
+.shelf.eight{gap:.6em;padding-left:.7em;padding-right:.7em}.cs .shelf.eight .tile{width:4.05em}.shelf.eight .tile .ic{width:2.2em;height:2.2em}.shelf.eight .rack.sp{gap:.42em}.shelf.eight .cost{font-size:1em}
 .tile.active{background:radial-gradient(90% 80% at 50% 25%,#6a4c22,#2c1d0e 90%);box-shadow:inset 0 0 0 2px var(--candle)}.tile.active .ic{color:#ffe3a6}.tile.poor .cost{color:var(--blood)}.tile.poor .ic{opacity:.62}.tile.locked .ic,.tile.locked .cost{opacity:.34}
 .rack.sp{background:none;gap:.72em;padding:0 .2em;align-items:flex-start}.spellbox{position:relative;display:grid;justify-items:center;width:4.05em}
 .cs .spell{position:relative;width:4.05em;height:4.05em;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 42% 32%,#4a4440,#1c1917 72%);box-shadow:0 0 0 2px #0c0a08,0 0 0 4px #4b443b,0 0 0 5px #0c0a08}

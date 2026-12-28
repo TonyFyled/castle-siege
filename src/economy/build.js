@@ -22,9 +22,11 @@ export function createBuild(game) {
   const build = {
     placing: null, targeting: null, selected: null, lanesShown: false, valid: false, reason: '', yaw: 0, point: new THREE.Vector3(), hasPoint: false, cursor,
     get overlays() { return O; },
+    // structures taught by research stay off the shelf until they are known
+    known: (type) => !STRUCTURES[type].research || !!game.mods.flag('structure.' + type),
     // may this type be built right now?
     allowed(type) {
-      const d = STRUCTURES[type], s = game.state; if (!s.playing) return { ok: false, reason: 'The siege has not begun' };
+      const d = STRUCTURES[type], s = game.state; if (!s.playing) return { ok: false, reason: 'The siege has not begun' }; if (!build.known(type)) return { ok: false, reason: game.progress?.unlockHint?.('structure', type) || `Your scholars have not learned to build the ${d.name}` };
       if (d.category === 'tower' && !s.building) return { ok: false, reason: 'Towers are raised by daylight. Tonight you can still set spikes and hire crews.' };
       if (type === 'repair' && game.defense.crews.length >= (d.max || 6)) return { ok: false, reason: `All ${d.max || 6} crews are already in your pay` };
       return { ok: true };

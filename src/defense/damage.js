@@ -44,7 +44,7 @@ export function createDamageSystem(game) {
       if (game.auras.list.length) a *= game.auras.on(t, 'taken') * (source ? game.auras.on(source, 'damage') : 1);
       const mult = t.resist ? t.resist[cls] ?? 1 : 1; a *= mult;
       if (t.modifyDamage) { const m = t.modifyDamage(a, info, source); if (m !== undefined && m !== null) a = m; }
-      if (isStructure(t)) a *= MASONRY[type] ?? 1; else { const arm = t.team === 'attacker' ? clamp(t.armor + M.add('enemy.armor'), 0, 0.95) : t.armor; if (arm) a *= 1 - arm * (ARMOR_BITE[type] ?? 1); }
+      if (isStructure(t)) a *= MASONRY[type] ?? 1; else { const arm = t.team === 'attacker' ? clamp(t.armor + M.add('enemy.armor'), 0, 0.95) : t.armor; if (arm) a *= 1 - arm * (ARMOR_BITE[type] ?? 1) * (1 - (info.pen || 0)); }
       if (!(a > 0)) return 0;
       a = Math.min(a, t.hp); t.hp -= a; if (t.hp < 1e-3) t.hp = 0;
       if (t.team === 'attacker') D.totals.dealt += a; else D.totals.taken += a;

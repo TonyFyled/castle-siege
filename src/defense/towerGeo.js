@@ -4,13 +4,13 @@ import { makeRng, TAU } from '@core/utils.js';
 import { Kit, slab, box, sector, stoneProfile } from './rig.js';
 // Procedural architecture for the player's structures. Metres, origin on the ground at the footprint centre, front = +Z.
 const PI = Math.PI, H = PI / 2;
-const tint = (rng, lo, hi, warm = 0.04) => { const v = lo + (hi - lo) * rng(), w = (rng() - 0.5) * warm; return new THREE.Color(v + w, v, v - w); };
-const cyl = (r0, r1, h, seg = 12) => limb(h, [[0, r0], [1, r1]], seg);
-const flat = (g) => { const n = g.toNonIndexed(); n.computeVertexNormals(); return n; };
-const quad = (w, h, sx = 1, sy = 1) => new THREE.PlaneGeometry(w, h, sx, sy);
+export const tint = (rng, lo, hi, warm = 0.04) => { const v = lo + (hi - lo) * rng(), w = (rng() - 0.5) * warm; return new THREE.Color(v + w, v, v - w); };
+export const cyl = (r0, r1, h, seg = 12) => limb(h, [[0, r0], [1, r1]], seg);
+export const flat = (g) => { const n = g.toNonIndexed(); n.computeVertexNormals(); return n; };
+export const quad = (w, h, sx = 1, sy = 1) => new THREE.PlaneGeometry(w, h, sx, sy);
 
 // square ashlar course: `half` = half width, alternating bond, returns nothing. skip(x,z) leaves openings
-function course(k, rng, half, y0, y1, thick, odd, opt = {}) {
+export function course(k, rng, half, y0, y1, thick, odd, opt = {}) {
   const h = y1 - y0, L = half * 2;
   for (let side = 0; side < 4; side++) {
     const long = (side % 2 === 0) !== odd, len = long ? L : L - thick * 2, n = Math.max(2, Math.round(len / 1.25)), w = []; let sum = 0; for (let i = 0; i < n; i++) { const v = 0.75 + rng() * 0.5; w.push(v); sum += v; }
@@ -19,7 +19,7 @@ function course(k, rng, half, y0, y1, thick, odd, opt = {}) {
   }
 }
 // arched plank door with stone surround, centred on x=0 at depth z, facing +Z (group places it anywhere)
-function door(k, rng, w, h, group, o = {}) {
+export function door(k, rng, w, h, group, o = {}) {
   const ctr = o.ctr, g = { group, ...(ctr ? { ctr } : {}) }; const spring = h - w / 2;
   for (const s of [-1, 1]) for (let i = 0; i < 3; i++) k.p('stone', box(0.34 + (i % 2) * 0.12, spring / 3 - 0.012, 0.42, 0.04, rng, 0.02), { ...g, pos: [s * (w / 2 + 0.17 + (i % 2) * 0.05), (i + 0.5) * spring / 3, 0.02], color: tint(rng, 1.0, 1.2) });
   for (let i = 0; i < 7; i++) { const a0 = -H + (i / 7) * PI + 0.012, a1 = -H + ((i + 1) / 7) * PI - 0.012; k.p('stone', sector([[w / 2, -0.19], [w / 2 + 0.38, -0.19], [w / 2 + 0.38, 0.23], [w / 2, 0.23]], a0, a1, 2), { ...g, pos: [0, spring, 0], rot: [H, PI, 0], color: tint(rng, 1.0, 1.22) }); }
@@ -27,12 +27,12 @@ function door(k, rng, w, h, group, o = {}) {
   for (const y of [0.45, spring * 0.92]) k.p('iron', box(w * 0.94, 0.09, 0.03, 0.008), { ...g, pos: [0, y, 0.0], mat: 3 }); k.p('iron', new THREE.TorusGeometry(0.085, 0.018, 5, 10), { ...g, pos: [w * 0.28, 1.05, 0.03], mat: 3 });
   k.p('stone', box(w + 0.9, 0.2, 0.8, 0.05, rng, 0.03), { ...g, pos: [0, 0.08, 0.42], color: tint(rng, 0.85, 1) });
 }
-function slit(k, rng, group) { k.p('iron', slab(0.16, 1.05, 0.04), { group, pos: [0, 0, 0.012], mat: 3, color: 0x111111 }); for (const s of [-1, 1]) k.p('stone', box(0.17, 1.2, 0.16, 0.035, rng, 0.02), { group, pos: [s * 0.165, 0, 0.02], color: tint(rng, 1.02, 1.2) }); k.p('stone', box(0.6, 0.18, 0.2, 0.035, rng, 0.02), { group, pos: [0, 0.68, 0.03], color: tint(rng, 1.02, 1.2) }); }
-const at = (x, y, z, ry = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(1, 1, 1));
+export function slit(k, rng, group) { k.p('iron', slab(0.16, 1.05, 0.04), { group, pos: [0, 0, 0.012], mat: 3, color: 0x111111 }); for (const s of [-1, 1]) k.p('stone', box(0.17, 1.2, 0.16, 0.035, rng, 0.02), { group, pos: [s * 0.165, 0, 0.02], color: tint(rng, 1.02, 1.2) }); k.p('stone', box(0.6, 0.18, 0.2, 0.035, rng, 0.02), { group, pos: [0, 0.68, 0.03], color: tint(rng, 1.02, 1.2) }); }
+export const at = (x, y, z, ry = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(1, 1, 1));
 // flag on a pole; hanging banner from a crossbar
-function flag(k, x, y, z, h, w, fh, o = {}) { k.p('wood', cyl(0.055, 0.035, h, 6), { ...o, pos: [x, y, z], color: 0x9a8f80, ctr: [x, y + h / 2, z] }); k.p('iron', new THREE.SphereGeometry(0.09, 8, 6), { ...o, pos: [x, y + h + 0.05, z], mat: 1, ctr: [x, y + h / 2, z] }); const g = quad(w, fh, 14, 3); g.translate(w / 2, 0, 0); k.p('cloth', g, { ...o, pos: [x + 0.04, y + h - fh * 0.56, z], mat: 1, ctr: [x, y + h / 2, z] }); }
-function banner(k, group, w, h, o = {}) { const ctr = new THREE.Vector3(0, -h / 2, 0).applyMatrix4(group).toArray(); k.p('cloth', quad(w, h, 3, 10), { ...o, group, pos: [0, -h / 2, 0.09], mat: 2, ctr }); k.p('wood', cyl(0.045, 0.045, w + 0.24, 6), { ...o, group, pos: [w / 2 + 0.12, 0, 0.09], rot: [0, 0, H], color: 0x8a7c6a, ctr }); for (const s of [-1, 1]) k.p('iron', new THREE.SphereGeometry(0.07, 7, 5), { ...o, group, pos: [s * (w / 2 + 0.14), 0, 0.09], mat: 1, ctr }); }
-function shield(k, group, s, gold, o = {}) { const sh = new THREE.Shape(); sh.moveTo(-0.5, 0.55); sh.lineTo(0.5, 0.55); sh.quadraticCurveTo(0.52, -0.15, 0, -0.66); sh.quadraticCurveTo(-0.52, -0.15, -0.5, 0.55); const g = new THREE.ShapeGeometry(sh, 8), P = g.attributes.position, U = g.attributes.uv; for (let i = 0; i < P.count; i++) { U.setXY(i, P.getX(i) + 0.5, (P.getY(i) + 0.62) / 1.2); P.setZ(i, 0.14 - P.getX(i) ** 2 * 0.4); } g.computeVertexNormals(); const ctr = new THREE.Vector3().applyMatrix4(group).toArray(); k.p('cloth', g, { ...o, group, scale: s, mat: 3, ctr });
+export function flag(k, x, y, z, h, w, fh, o = {}) { k.p('wood', cyl(0.055, 0.035, h, 6), { ...o, pos: [x, y, z], color: 0x9a8f80, ctr: [x, y + h / 2, z] }); k.p('iron', new THREE.SphereGeometry(0.09, 8, 6), { ...o, pos: [x, y + h + 0.05, z], mat: 1, ctr: [x, y + h / 2, z] }); const g = quad(w, fh, 14, 3); g.translate(w / 2, 0, 0); k.p('cloth', g, { ...o, pos: [x + 0.04, y + h - fh * 0.56, z], mat: 1, ctr: [x, y + h / 2, z] }); }
+export function banner(k, group, w, h, o = {}) { const ctr = new THREE.Vector3(0, -h / 2, 0).applyMatrix4(group).toArray(); k.p('cloth', quad(w, h, 3, 10), { ...o, group, pos: [0, -h / 2, 0.09], mat: 2, ctr }); k.p('wood', cyl(0.045, 0.045, w + 0.24, 6), { ...o, group, pos: [w / 2 + 0.12, 0, 0.09], rot: [0, 0, H], color: 0x8a7c6a, ctr }); for (const s of [-1, 1]) k.p('iron', new THREE.SphereGeometry(0.07, 7, 5), { ...o, group, pos: [s * (w / 2 + 0.14), 0, 0.09], mat: 1, ctr }); }
+export function shield(k, group, s, gold, o = {}) { const sh = new THREE.Shape(); sh.moveTo(-0.5, 0.55); sh.lineTo(0.5, 0.55); sh.quadraticCurveTo(0.52, -0.15, 0, -0.66); sh.quadraticCurveTo(-0.52, -0.15, -0.5, 0.55); const g = new THREE.ShapeGeometry(sh, 8), P = g.attributes.position, U = g.attributes.uv; for (let i = 0; i < P.count; i++) { U.setXY(i, P.getX(i) + 0.5, (P.getY(i) + 0.62) / 1.2); P.setZ(i, 0.14 - P.getX(i) ** 2 * 0.4); } g.computeVertexNormals(); const ctr = new THREE.Vector3().applyMatrix4(group).toArray(); k.p('cloth', g, { ...o, group, scale: s, mat: 3, ctr });
   const pts = [[-0.5, 0.55], [0, 0.56], [0.5, 0.55], [0.47, 0.05], [0.26, -0.4], [0, -0.66], [-0.26, -0.4], [-0.47, 0.05]].map(([x, y]) => new THREE.Vector3(x, y, 0.145 - x * x * 0.4)); k.p('iron', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 24, 0.035, 5, true), { ...o, group, scale: s, mat: gold ? 1 : 0, ctr }); }
 
 export function archerTower() {

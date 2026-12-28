@@ -52,7 +52,7 @@ export function createHud(game, root, ui) {
   };
   const S = (n) => SPELLS[n], ready = (n) => { const s = game.defense?.spellStatus(n); return s && !s.available ? (game.build?.mageRising() ? 'Ready once your Mage Tower stands.' : 'Needs a Mage Tower.') : ''; };
   const shelf = h('section', { class: 'plate shelf', 'aria-label': 'Build and command' },
-    h('div', { class: 'rack' }, ['archer', 'cannon', 'mage', 'spikes', 'repair'].map(tile), castleB), h('div', { class: 'strap', 'aria-hidden': 'true' }),
+    h('div', { class: 'rack' }, ['archer', 'cannon', 'mage', 'spikes', 'repair', 'ballista', 'beacon'].map(tile), castleB), h('div', { class: 'strap', 'aria-hidden': 'true' }),
     h('div', { class: 'rack sp' },
       spellTile('lightning', 'lightning', 'Q', () => game.build.aim('lightning'), () => ({ title: S('lightning').name, desc: S('lightning').desc, fine: `${S('lightning').damage} damage, every ${S('lightning').cooldown} s. Strikes at once.`, no: ready('lightning') }), true),
       spellTile('frost', 'frost', 'E', () => game.build.aim('frost'), () => ({ title: S('frost').name, desc: S('frost').desc, fine: `${S('frost').radius} m wide, every ${S('frost').cooldown} s. You choose the ground.`, no: ready('frost') }), true),
@@ -83,7 +83,7 @@ export function createHud(game, root, ui) {
     const prog = W.total ? W.killed / W.total : 0, a = ph === 'dusk' ? clamp(st.time / DUSK_TIME) * 160 : ph === 'night' || ph === 'gameover' ? 160 + 40 * prog : ph === 'dawn' ? 200 + 160 * clamp(st.time / DAWN_TIME) : 0; sty(disc, 'transform', `rotate(${a.toFixed(1)}deg)`);
     cls(muster, 'on', W.active); if (W.active) { txt(foeN, W.alive); sty(foeBar, 'transform', `scaleX(${prog.toFixed(3)})`); }
     cls(muster2, 'on', ph === 'day' || ph === 'dawn'); if (ph === 'day' || ph === 'dawn') drawScout();
-    for (const t in builds) { const d = STRUCTURES[t], ok = game.build.allowed(t).ok; cls(builds[t], 'locked', !ok); cls(builds[t], 'poor', ok && !game.economy.canAfford(game.economy.structCost(t))); txt(costEl[t], game.economy.structCost(t)); attr(builds[t], 'aria-label', `${d.name}, ${game.economy.structCost(t)} gold`); cls(builds[t], 'active', game.build.placing === t); attr(builds[t], 'aria-pressed', game.build.placing === t); }
+    cls(shelf, 'eight', game.build.known('ballista') || game.build.known('beacon')); for (const t in builds) { const d = STRUCTURES[t], ok = game.build.allowed(t).ok; if (d.research) cls(builds[t], 'unknown', !game.build.known(t)); cls(builds[t], 'locked', !ok); cls(builds[t], 'poor', ok && !game.economy.canAfford(game.economy.structCost(t))); txt(costEl[t], game.economy.structCost(t)); attr(builds[t], 'aria-label', `${d.name}, ${game.economy.structCost(t)} gold`); cls(builds[t], 'active', game.build.placing === t); attr(builds[t], 'aria-pressed', game.build.placing === t); }
     for (const o of docks) { if (o.active) cls(o.el, 'active', o.active()); if (o.show) cls(o.el, 'hide', !o.show()); const bd = o.badge ? o.badge() : ''; txt(o.badgeEl, bd || ''); cls(o.badgeEl, 'on', !!bd); }
     cls(castleB, 'active', ui.panel?.castleOpen); cls(lanesB, 'active', game.build.lanesShown); attr(lanesB, 'aria-pressed', game.build.lanesShown); txt(speedT, `${game.speed}×`); cls(speedB, 'active', game.speed > 1); html(pauseB, icon(game.paused ? 'play' : 'pause')); cls(pauseB, 'active', game.paused); cls(root, 'paused', game.paused && st.playing);
     for (const n in spells) {

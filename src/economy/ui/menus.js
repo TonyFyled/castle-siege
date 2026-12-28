@@ -6,7 +6,7 @@ import { wordmark } from './lettering.js';
 // ============================================================================
 const KEYS = [
   ['The field', [['Right drag', 'Turn the view'], ['Scroll', 'Move closer or farther'], ['W A S D', 'Walk the field'], ['Middle drag', 'Slide the view'], ['Z X', 'Swing left and right'], ['F', 'Inspect what is selected'], ['Space', 'Cinematic view']]],
-  ['Building', [['1', 'Archer Tower'], ['2', 'Cannon Tower'], ['3', 'Mage Tower'], ['4', 'Spike Barrier'], ['5', 'Hire a repair crew'], ['[ ]', 'Turn before placing'], ['Shift', 'Hold to place several'], ['C', 'Castle ledger']]],
+  ['Building', [['1', 'Archer Tower'], ['2', 'Cannon Tower'], ['3', 'Mage Tower'], ['4', 'Spike Barrier'], ['5', 'Hire a repair crew'], ['6 7', 'Ballista Tower, Holy Beacon, once researched'], ['[ ]', 'Turn before placing'], ['Shift', 'Hold to place several'], ['C', 'Castle ledger']]],
   ['Battle', [['Q', 'Chain Lightning'], ['E', 'Frost Nova, then click'], ['R', 'Meteor Strike, then click'], ['T', 'Pour boiling oil'], ['N', 'Sound the horn'], ['L', 'Show enemy lanes']]],
   ['Command', [['Tab', 'Speed 1×, 2×, 3×'], ['P', 'Pause'], ['H', 'This guide'], ['M', 'Mute'], ['Esc', 'Cancel, close, menu']]],
 ];
@@ -46,12 +46,14 @@ export function createMenus(game, root, ui) {
     // the title's red seal: straight into the siege, or first through a chosen page (hero selection). The page calls M.begin(true) when the player has decided
     begin(done = false) { if (gate && !done) return M.open(gate); M.close(); game.state.startGame(); },
     setGate(name) { gate = name; },
+    // a page may use keys itself: addPage(name, el, label, { onKey(event) -> true when used })
+    key(e) { return !!(active && hooks[active]?.onKey?.(e)); },
     // register a page: el fills the screen (class 'veil' centres its child). opts {label, onOpen(), onClose()}
     add(name, el, label, opts = {}) { page(name, el, label); hooks[name] = opts; return el; },
     addTitleItem(label, fn, sub) { extra.append(item(label, fn, sub)); }, item,
     // guide: a paragraph list under its own heading, and a block of keys
     addGuide(title, prose = [], rows = null) { if (prose.length) proseEl.append(h('h3', null, title), ...prose.map((p) => h('p', null, p))); if (rows) keysEl.append(h('section', null, h('h3', null, title), keyRows(rows))); },
-    open(name, opt = {}) { if (active === name) return; const from = active; if (from) { pages[from].classList.remove('on'); pages[from].inert = true; hooks[from]?.onClose?.(); } else lastFocus = document.activeElement; back = opt.root ? null : from || back; if (!opt.root && !from) back = null; else if (!opt.root) back = from; active = name; const p = pages[name]; p.inert = false; p.classList.add('on'); prefs.quality = game.autoQuality ? 'auto' : game.quality.level; for (const s of syncs) s(); hooks[name]?.onOpen?.(); ui.onPage(name); requestAnimationFrame(() => { const f = p.querySelector('button'); if (f && active === name) f.focus({ preventScroll: true }); }); },
+    open(name, opt = {}) { if (active === name) return; const from = active; if (from) { pages[from].classList.remove('on'); pages[from].inert = true; hooks[from]?.onClose?.(); } else lastFocus = document.activeElement; back = opt.root ? null : from || back; if (!opt.root && !from) back = null; else if (!opt.root) back = from; active = name; const p = pages[name]; p.inert = false; p.classList.add('on'); prefs.quality = game.autoQuality ? 'auto' : game.quality.level; for (const s of syncs) s(); hooks[name]?.onOpen?.(); ui.onPage(name); requestAnimationFrame(() => { const f = (p.querySelector('[data-first]') || p.querySelector('button')); if (f && active === name) f.focus({ preventScroll: true }); }); },
     close() { if (!active) return; const was = active; pages[active].classList.remove('on'); pages[active].inert = true; active = null; hooks[was]?.onClose?.(); back = null; if (lastFocus && lastFocus !== document.body && lastFocus.isConnected && lastFocus.blur) lastFocus.blur(); game.canvas.focus({ preventScroll: true }); ui.onPage(null); },
     back() { if (back) { const b = back; back = null; const cur = active; pages[cur].classList.remove('on'); pages[cur].inert = true; active = null; hooks[cur]?.onClose?.(); M.open(b, { root: true }); } else if (active !== 'title' && active !== 'over') M.close(); },
     fillChronicle() { const s = game.economy.stats; for (const k in rows) txt(rows[k], num(s[k])); const n = s.nights; txt(epi, n === 0 ? 'It did not see a single dawn.' : n === 1 ? 'It saw one dawn, and not the next.' : `It stood for ${num(n)} nights. On the next, the stones gave way.`); const rec = Math.max(prefs.best || 0, n), fresh = n > (prefs.best || 0); prefs.best = rec; ui.savePrefs(); txt(best, n && fresh ? 'Your longest siege yet.' : rec ? `Your longest siege: ${rec} ${rec === 1 ? 'night' : 'nights'}.` : ''); },

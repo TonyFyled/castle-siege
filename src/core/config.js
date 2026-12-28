@@ -136,6 +136,26 @@ export const STRUCTURES = {
       power:    { label: 'Power',    values: [1.0, 1.35, 1.8, 2.4], cost: [130, 220, 330] },       // damage multiplier
     },
   },
+  ballista: {
+    name: 'Ballista Tower', category: 'tower', cost: 280, hp: 620, radius: 3.6, height: 11.5, hotkey: '6', research: 'eng_ballista',
+    desc: 'A great crossbow that skewers whole files and ignores most armour. Half as strong again against siege engines and giants.',
+    tracks: {
+      range:  { label: 'Range',  values: [64, 72, 81, 92], cost: [90, 160, 250] },
+      rate:   { label: 'Windlass', values: [0.30, 0.38, 0.48, 0.60], cost: [110, 190, 290] },      // shots per second
+      damage: { label: 'Damage', values: [110, 145, 190, 250], cost: [120, 200, 300] },
+    },
+    pierce: 1, pen: 0.75, bigGame: 1.5,                                                               // bodies passed through, armour ignored, against big things
+  },
+  beacon: {
+    name: 'Holy Beacon', category: 'tower', cost: 320, hp: 520, radius: 3.3, height: 14, hotkey: '7', research: 'arc_beacon',
+    desc: 'A chapel spire with a sacred flame. Heals troops and mends masonry around it, and calls down light on the unholy.',
+    tracks: {
+      range: { label: 'Reach', values: [46, 52, 59, 67], cost: [90, 160, 240] },
+      rate:  { label: 'Prayer', values: [0.22, 0.28, 0.36, 0.46], cost: [110, 180, 280] },          // smites per second
+      power: { label: 'Grace', values: [1.0, 1.35, 1.8, 2.4], cost: [130, 210, 320] },
+    },
+    blessing: 0.42, heal: 3, mend: 2, smite: 70,                                                      // share of the reach that is blessed, hp per second for troops / masonry, light damage
+  },
   spikes: {
     name: 'Spike Barrier', category: 'trap', cost: 40, hp: 160, radius: 2.4, height: 1.8, hotkey: '4',
     desc: 'Sharpened stakes. Wounds and slows whoever pushes through, then splinters.',

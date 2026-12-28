@@ -5,7 +5,7 @@ import { EV } from '@core/events.js';
 // ============================================================================
 export const SELL_RATE = 0.6;
 // income the realm's modifiers apply to; everything else (sales, refunds, caravans, tests) is paid as is
-const GAIN = { kill: 'gold.kill', boss: 'gold.kill', wave: 'gold.wave' }, COST = { archer: 'tower.archer.cost', cannon: 'tower.cannon.cost', mage: 'tower.mage.cost', spikes: 'tower.spikes.cost', repair: 'tower.repair.cost' };
+const GAIN = { kill: 'gold.kill', boss: 'gold.kill', wave: 'gold.wave' }, COST = { spikes: ['trap.cost'], repair: ['worker.cost'], ...Object.fromEntries(['archer', 'cannon', 'mage', 'ballista', 'beacon'].map((t) => [t, ['tower.cost', `tower.${t}.cost`]])) };
 
 export function createLedger(game) {
   const { bus, mods } = game, price = (c, k) => Math.max(1, Math.round(c * mods.mul(k)));
@@ -19,7 +19,7 @@ export function createLedger(game) {
     lacking: (n) => Math.max(0, Math.ceil(n - eco.gold)),
     // ---- structures
     // what a new structure costs today
-    structCost: (type) => price(STRUCTURES[type].cost * mods.mul('build.cost'), COST[type]),
+    structCost(type) { let c = STRUCTURES[type].cost * mods.mul('build.cost'); for (const k of COST[type]) c *= mods.mul(k); return Math.max(1, Math.round(c)); },
     invested(s) { let v = s.def.cost; const T = s.def.tracks; if (T) for (const k in T) for (let i = 0; i < (s.levels?.[k] || 0); i++) v += T[k].cost[i]; return v; },
     sellValue(s) { const f = s.maxHp ? Math.max(0, s.hp / s.maxHp) : 1; return Math.round(eco.invested(s) * SELL_RATE * f * Math.min(1, mods.mul('build.cost'), mods.mul('upgrade.cost'))); },
     upgradeCost(s, track) { const T = s.def.tracks?.[track]; if (!T) return null; const l = s.levels[track]; return l >= T.cost.length ? null : price(T.cost[l], 'upgrade.cost'); },
