@@ -65,11 +65,17 @@ export class Game {
   // advance simulation + visuals by real dt (no rendering)
   simulate(dt, maxSteps = 4) {
     const sdt = this.paused ? 0 : dt * this.speed * this.timeScale; this.realTime += dt; this.acc += sdt; let n = 0; const cap = maxSteps * Math.max(1, this.speed);
-    while (this.acc >= STEP && n < cap) { this.time += STEP; for (const m of this.managers) if (m.fixedUpdate) m.fixedUpdate(STEP); this.acc -= STEP; n++; }
+    while (this.acc >= STEP && n < cap) { this.time += STEP; this.acc -= STEP; n++; for (const m of this.managers) if (m.fixedUpdate) this._run(m, 'fixedUpdate', STEP); }
     if (this.acc > STEP * 2) this.acc = 0;
     SHARED.uTime.value += sdt;
-    for (const m of this.managers) if (m.update) m.update(sdt, dt);
+    for (const m of this.managers) if (m.update) this._run(m, 'update', sdt, dt);
   }
+  // a fault in one system must not stop the siege: it is reported once and the others go on. Tests (manual) see every fault at once.
+  _run(m, step, a, b) {
+    if (this.manual) { m[step](a, b); return; }
+    try { m[step](a, b); } catch (e) { const k = `${step}: ${e.message}`; (this._faults ||= new Map()).set(k, (this._faults.get(k) || 0) + 1); if (this._faults.get(k) === 1) console.error('fault in', this._nameOf(m), k, e); }
+  }
+  _nameOf(m) { for (const k in this) if (this[k] === m) return k; return '?'; }
   renderFrame() { this.renderer.info.reset(); if (this.post) this.post.render(); else this.renderer.render(this.scene, this.camera); this.frames++; }
   fastForward(seconds) { const n = Math.round(seconds * 60); for (let i = 0; i < n; i++) this.simulate(STEP, 4); }
   _adapt(dt) {

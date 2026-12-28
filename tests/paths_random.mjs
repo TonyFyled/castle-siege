@@ -1,0 +1,7 @@
+// Thousands of random trips, most of them very short, around works, corners, stairs and walls: the way finder may refuse, never fail. Found by tests/exp-campaign.mjs
+export default async ({ ev, ff, log }) => {
+  await ev(`game.state.startGame(); game.economy.addGold(99999,'t'); for(const [t,x,z] of [['archer',13,46],['archer',-13,46],['cannon',24,46],['mage',-24,46],['archer',13,24],['cannon',-13,24],['spikes',0,60],['mage',24,21],['archer',34,10],['cannon',-34,10]]) game.defense.place(t,{x,z},0); return 1`); await ff(10);
+  const r = await ev(`const P=game.paths, rnd=(a,b)=>a+(b-a)*Math.random(); let n=0,none=0,same=0; const bad=[]; const S=[...game.defense.structures.map(s=>[s.position.x,s.position.z,4]),...game.world.walls.map(w=>[w.def.x,w.def.z,9]),...game.world.castleTowers.map(t=>[t.x,t.z,6]),[0,34,10],[0,0,16],[0,40,70]]; const t0=performance.now();
+    while(performance.now()-t0<25000&&n<24000){ const q=S[n%S.length], ax=q[0]+rnd(-q[2],q[2]), az=q[1]+rnd(-q[2],q[2]), far=n%6===0?20:1.4, bx=ax+rnd(-far,far), bz=az+rnd(-far,far); const a={x:ax,y:P.surfaceAt(ax,az,rnd(8,30)),z:az}, b={x:bx,y:P.surfaceAt(bx,bz,rnd(8,30)),z:bz}; n++; if(P.cell(ax,az)===P.cell(bx,bz)) same++; try { const w=P.find(a,b); if(!w) none++; else if(!w.pts.length||w.pts.some(p=>!isFinite(p.x+p.y+p.z))) bad.push(['empty',a,b]); } catch(e){ bad.push([e.message.slice(0,80),a,b]); } } return {n,same,none,bad:bad.length,first:bad.slice(0,2)}`);
+  log((r.bad ? 'FAIL ' : 'PASS ') + JSON.stringify(r)); if (r.bad) throw new Error('way finder fails');
+};

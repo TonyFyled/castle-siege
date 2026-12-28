@@ -110,7 +110,7 @@ export class Paths {
   _ground(pts, a, b) {
     const [ax, az] = this.nearestFree(a.x, a.z), [bx, bz] = this.nearestFree(b.x, b.z), Y = (x, z) => this.game.world.heightAt(x, z), bfree = this.walkable(b.x, b.z);
     if (this.lineFree(ax, az, bx, bz)) { push3(pts, bfree ? b.x : bx, Y(bx, bz), bfree ? b.z : bz, 'walk'); return true; }
-    const cells = this._astar(this.cell(ax, az), this.cell(bx, bz)); if (!cells) return false; let px = ax, pz = az, k = 0;
+    const cells = this._astar(this.cell(ax, az), this.cell(bx, bz)); if (!cells) return false; if (!cells.length) { push3(pts, bfree ? b.x : bx, Y(bx, bz), bfree ? b.z : bz, 'walk'); return true; } /* both ends in one cell, a corner between them */ let px = ax, pz = az, k = 0;
     while (k < cells.length) { let m = k; for (let q = Math.min(cells.length - 1, k + 40); q > k; q--) { const c = cells[q]; if (this.lineFree(px, pz, this.cx(c % NX), this.cz((c / NX) | 0))) { m = q; break; } } const c = cells[m]; px = this.cx(c % NX); pz = this.cz((c / NX) | 0); push3(pts, px, Y(px, pz), pz, 'walk'); k = m + 1; }
     if (bfree) { const l = pts[pts.length - 1]; l.x = b.x; l.z = b.z; l.y = Y(b.x, b.z); } return true;
   }

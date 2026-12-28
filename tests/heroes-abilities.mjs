@@ -26,7 +26,7 @@ export default async ({ ev, log }) => {
   T.ok('Arcane Cataclysm: explosion over the chosen area', r.hit.filter((v) => v > 0).length >= 9 && r.dead >= 8 && r.snd && r.ult < 0.05, r);
   // ---------------------------------------------------------------- Ranger
   await ev(`GO('ranger')`);
-  r = await ev(`CL();PUT(0,4);const a=[8,10,12,14,16].map(r=>FO(1,r)[0]);RUN(0.02);CAST('q',a[0].position.clone(),a[0]);RUN(1.6);return {hit:a.map(e=>R(HITS.get(e)?.sum||0,0)),armour:a.map(e=>R(e.armor,2)),hp:a.map(e=>R(e.hp,0))}`);
+  r = await ev(`CL();PUT(0,4);const a=[8,10,12,14,16].map(r=>FO(1,r)[0]);a.forEach(e=>game.enemies.applyStatus(e,'stun',{duration:3}));RUN(0.02);CAST('q',a[0].position.clone(),a[0]);RUN(1.6);return {hit:a.map(e=>R(HITS.get(e)?.sum||0,0)),armour:a.map(e=>R(e.armor,2)),hp:a.map(e=>R(e.hp,0))}`);
   T.ok('Piercing Shot: goes through several enemies in a line', r.hit.filter((v) => v > 30).length >= 3, r);
   r = await ev(`CL();PUT(0,4);const a=FO(7,14,'infantry',0.45);RUN(0.02);CAST('e',a[3].position.clone(),a[3]);RUN(1.6);return {hit:a.map(e=>R(HITS.get(e)?.sum||0,0)),burning:a.filter(e=>e.burnT>0||!e.alive).length}`);
   T.ok('Explosive Arrow: bursts among a group', r.hit.filter((v) => v > 30).length >= 4, r);
