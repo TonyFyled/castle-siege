@@ -3,6 +3,8 @@ import { createSurfaceMaterial } from '@core/surface.js';
 import { smoothstep } from '@core/utils.js';
 import { TEX, LAYER } from './textures.js';
 import { ARRAY_PARS, arrUniforms } from './materials.js';
+import { WX } from './weather.js';
+import { RINGS } from './weatherSurface.js';
 import { grassDensity } from './nature.js';
 import { LINES, NL, CX, CZ, gridHeight, heightAt, initHeights, masks } from './terrainfn.js';
 // ============================================================================
@@ -26,9 +28,10 @@ export function buildTerrain(scene, renderer) {
   return { inner, outer };
 }
 function terrainMaterial() {
-  return createSurfaceMaterial({ name: 'terrain', base: { color: 0xffffff, roughness: 0.95 }, layers: [{
-    uniforms: arrUniforms, varyings: 'varying vec4 vMA; varying vec4 vMB;', vertexPars: 'attribute vec4 aMaskA; attribute vec4 aMaskB;', vertexMain: 'vMA=aMaskA; vMB=aMaskB;',
+  return createSurfaceMaterial({ name: 'terrain', weather: false, base: { color: 0xffffff, roughness: 0.95 }, layers: [{
+    uniforms: { ...arrUniforms, uPools: WX.uPools, uTracks: WX.uTracks }, varyings: 'varying vec4 vMA; varying vec4 vMB;', vertexPars: 'attribute vec4 aMaskA; attribute vec4 aMaskB;', vertexMain: 'vMA=aMaskA; vMB=aMaskB;',
     fragmentPars: ARRAY_PARS + /* glsl */`
+      uniform float uPools; uniform sampler2D uTracks;
       float hblend(float w,float hl,float hb,float n){ float e=4.*w*(1.-w); return smoothstep(.22,.78,w+((hl-hb)*.80+(n-.5)*.60)*e); }`,
     fragment: /* glsl */`
       vec2 p=s.P.xz, px=dFdx(p), py=dFdy(p); vec4 n0=texture2D(uNoiseTex,p*.0061), n1=texture2D(uNoiseTex,p*.037+.3), n2=texture2D(uNoiseTex,mat2(.8,.6,-.6,.8)*p*.151+(n0.rg+n1.gb)*1.3+.6), n3=texture2D(uNoiseTex,mat2(.5,.866,-.866,.5)*p*.41+(n1.rg+n2.bg)*1.1+.2); float bn=n2.r*.5+n3.b*.5;
@@ -63,7 +66,15 @@ function terrainMaterial() {
       float shore=smoothstep(-1.2,-2.9,s.P.y); al=mix(al,vec3(.120,.098,.066)*mix(.7,1.2,n2.r),shore*.85); al*=1.-.45*smoothstep(-2.7,-3.3,s.P.y);
       s.normal=normalize(mix(slopeNormal(s.Ng,T,B,sl,near*1.1),rockN,rkk));
       { float fm=smoothstep(200.,900.,s.dist); if(fm>.01){ vec2 e=vec2(.004,0.); vec2 fp=p*.0021; float c0=texture2D(uNoiseTex,fp).g; vec2 gr=vec2(texture2D(uNoiseTex,fp+e.xy).g-c0,texture2D(uNoiseTex,fp+e.yx).g-c0); s.normal=normalize(s.normal+vec3(-gr.x,0.,-gr.y)*fm*(.9+6.*smoothstep(60.,220.,s.P.y))); } }
+      vec2 cs_ring=vec2(0.); float cs_drop=0.; float trod=0.; if(uPools+uSnow>.002) trod=texture2D(uTracks,(p-vec2(-96.,-60.))/256.).r;
+      // rain fills every hollow: the puddles of the road widen, new ones stand in the meadow and where boots have churned the ground
+      float pool=0.; if(uPools>.002){ float wn=texture2D(uNoiseTex,p*.052+.21).r*.62+n2.b*.38; float th=mix(.96,.585,uPools)-.10*sat(max(mud,MA.z*.7))-.05*trod; pool=smoothstep(th,th+.045,wn-h*.10+rut*.12)*smoothstep(.0085,.0025,slope)*(1.-smoothstep(150.,330.,s.dist))*(1.-MA.w*.5)*smoothstep(-2.6,-1.6,s.P.y); al=mix(al,al*vec3(.55,.50,.46)+vec3(.012,.008,.004),sat(mud+trod)*uPools*.55); }
       float pud=smoothstep(.70,.80,mud*.46+n1.r*.40+n2.b*.16+rut*.12-h*.36)*smoothstep(.0030,.0012,slope)*near*(1.-MA.w)*step(.12,mud); s.normal=normalize(mix(s.normal,vec3(0.,1.,0.),pud*.96)); al=mix(al,al*.48,pud); ro=mix(ro,.07,pud); ao=mix(ao,1.,pud);
+      if(pool>0.){ s.normal=normalize(mix(s.normal,vec3(0.,1.,0.),pool*.97)); al=mix(al,al*.40+vec3(.004,.004,.003),pool); ro=mix(ro,.055,pool); ao=mix(ao,1.,pool); pud=max(pud,pool); }
+      if(uRain>.002){ float nr=smoothstep(70.,30.,s.dist); if(nr>0.){ ${RINGS} s.normal=normalize(s.normal+vec3(cs_ring.x,0.,cs_ring.y)*uRain*nr*mix(.10,.34,pud)); al+=vec3(.09,.095,.10)*cs_drop*uRain*nr*(.35+.65*pud); } al*=1.-.20*uRain; ro=mix(ro,.42,uRain*.5*(1.-pud)); }
       float wet=uWet*(.4+.6*sat(max(mud,MA.w)+.2)); ro=mix(ro,.45,wet*.55*(1.-pud)); al*=1.-.24*uWet;
+      // snow: drifts first in the lee and the hollows, then everywhere; roads and trodden ground show through as grey slush
+      if(uSnow>.002){ float dn=n0.r*.34+n1.r*.33+n2.b*.33; float keep=sat(1.15-slope*1.9)*(1.-.55*road*smoothstep(.35,.7,n1.b)-.30*rut); float lay=smoothstep(.02,.34,uSnow*1.28*keep-(1.-uSnow)*.55*dn-.16-h*.12*(1.-uSnow)); float cut=trod*sat(.35+.9*n3.r+.4*trod); vec3 sn=mix(vec3(.43,.505,.63),vec3(.68,.72,.785),smoothstep(.30,.70,dn))*(.93+.12*n3.b); vec3 slush=mix(al*1.15,vec3(.27,.29,.32),.52); float k=lay*(1.-.72*cut)*(1.-.8*pud*step(uSnow,.5)); al=mix(al,slush,lay*cut*.9); al=mix(al,sn,k*.965); ro=mix(ro,.60,k); ao=mix(ao,1.,k*.8);
+        float hb=(n2.r*.5+n1.r*1.3)*.30-cut*.10; vec3 bn=perturbNormal(s.Ng,s.P,hb*smoothstep(170.,40.,s.dist)); s.normal=normalize(mix(s.normal,bn,k*.92)); if(s.dist<30.){ vec3 gp=floor(s.P*50.); float g=step(.985,hash31(gp))*k*smoothstep(30.,8.,s.dist); ro=mix(ro,.12,g); s.normal=normalize(s.normal+(hash33(gp+1.7)-.5)*g); } }
       s.albedo=al; s.roughness=ro; s.ao=mix(1.,ao,.85); s.metalness=0.;` }] });
 }

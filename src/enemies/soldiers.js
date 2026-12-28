@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GeoBuilder, bevelBox, loft, patch, twoSided, dome, ball, rod, bladeShape, sword, makeSkeleton, humanSkin, HUMAN, ss, tube } from './mesh.js';
-import { bakeWear } from './armor.js';
+import { bakeWear, bakeWearSteps } from './armor.js';
 // ============================================================================
 // Foot soldiers: men-at-arms (3 kits), longbowman, dark mage, risen skeleton, ironclad, engine crew.
 // ============================================================================
@@ -112,6 +112,8 @@ function cloak(b, S, { len = 0.36, color = C.tint, chunk = 9, w = 1, seg = 12, y
   const g = loft(ring(rows), seg, { arc: [-0.27, 0.27], mod: (u, v) => 1 + 0.075 * v * Math.cos(u * TAU * 5.5) + 0.03 * Math.sin(u * 21) * v }); b.add(twoSided(g, 0.01), { mat: 0, chunk, color, skin: S.cloak });
 }
 const finish = (b, table, extra) => { const geometry = bakeWear(b.build(), extra); return { geometry, skeleton: makeSkeleton(table), tris: geometry.index.count / 3 }; };
+// generator version for bodies that are built during play (roster.js, lookSteps)
+function* finishSteps(b, table, extra) { yield; const geometry = b.build(); yield; yield* bakeWearSteps(geometry, extra); return { geometry, skeleton: makeSkeleton(table), tris: geometry.index.count / 3 }; }
 const setup = (table = HUMAN, opt) => { const ids = {}; table.forEach((r, i) => (ids[r[0]] = i)); const S = humanSkin(ids, opt); S.ids = ids; return S; };
 
 // kit: 'kettle' | 'nasal' | 'great'
@@ -177,8 +179,9 @@ export function buildMage() {
   for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + 0.4, c = Math.cos(a), s = Math.sin(a); b.add(tube([[c * 0.015, s * 0.015, 0.86], [c * 0.075, s * 0.075, 0.95], [c * 0.075, s * 0.075, 1.06], [c * 0.03, s * 0.03, 1.16]], 0.011, 5), { mat: 1, chunk: 3, color: C.steel2, pos: [-X, 0.815, 0], bone: I.wpn }); } b.add(loft([[0, 0, 0, 0.003], [0, 0.07, 0, 0.042], [0, 0.12, 0, 0.034], [0, 0.2, 0, 0.002]], 5), { mat: 6, color: 0x8a4bff, pos: [-X, 0.815, 0.92], rot: [Math.PI / 2, 0, 0], bone: I.wpn });
   return finish(b, HUMAN);
 }
-export function buildSkeleton() {
-  const S = setup(), b = new GeoBuilder(), I = S.ids, B = (g, o) => b.add(g, { mat: 5, color: C.bone, ...o });
+// spine, ribs, pelvis, limbs and skull; o = { color, eyes, skull:false leaves the head off, hands:false }
+export function skeletonBody(b, S, o = {}) {
+  const I = S.ids, color = o.color ?? C.bone, X = Math.abs(o.x ?? 0.205), B = (g, q) => b.add(g, { mat: 5, color, ...q });
   const bone = (p, q, r, bn, k = 1.9) => { const a = new THREE.Vector3(...p), d = new THREE.Vector3(...q).sub(a), L = d.length(); B(loft([[0, 0, 0, r * k * 0.8], [0, L * 0.05, 0, r * k], [0, L * 0.16, 0, r * 0.92], [0, L * 0.84, 0, r * 0.92], [0, L * 0.95, 0, r * k], [0, L, 0, r * k * 0.8]], 6), { matrix: new THREE.Matrix4().compose(a, new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()), new THREE.Vector3(1, 1, 1)), ...(typeof bn === 'number' ? { bone: bn } : { skin: bn }) }); };
   // spine
   for (let i = 0; i < 14; i++) { const y = 0.99 + i * 0.047, z = -0.045 - Math.sin(Math.min(1, i / 10) * 3.1) * 0.022 + Math.max(0, i - 10) * 0.012; B(loft([[0, -0.018, 0, 0.026 - i * 0.0006, 0.022], [0, 0, 0, 0.021 - i * 0.0006, 0.018], [0, 0.018, 0, 0.026 - i * 0.0006, 0.022]], 6), { pos: [0, y, z], skin: S.spine }); if (i % 2 === 0) B(loft([[0, 0, 0, 0.01, 0.014], [0, 0.05, 0, 0.004, 0.006]], 4), { pos: [0, y, z - 0.012], rot: [-1.9, 0, 0], skin: S.spine }); }
@@ -191,13 +194,17 @@ export function buildSkeleton() {
   for (const s of [1, -1]) {
     const ua = s > 0 ? I.uaL : I.uaR, fa = s > 0 ? I.faL : I.faR, ha = s > 0 ? I.haL : I.haR, th = s > 0 ? I.thL : I.thR, sh = s > 0 ? I.shL : I.shR, ft = s > 0 ? I.ftL : I.ftR, x = X * s, lx = 0.095 * s;
     bone([x, 1.16, 0], [x, 1.445, 0], 0.0145, ua); bone([x + 0.014 * s, 0.895, 0.006], [x + 0.01 * s, 1.15, 0.004], 0.009, fa); bone([x - 0.014 * s, 0.895, -0.006], [x - 0.012 * s, 1.15, -0.006], 0.0085, fa); bone([lx, 0.51, 0], [lx + 0.012 * s, 0.94, 0], 0.0175, th); bone([lx, 0.09, 0], [lx, 0.49, 0.004], 0.0155, sh, 1.75); bone([lx + 0.024 * s, 0.1, -0.012], [lx + 0.02 * s, 0.47, -0.012], 0.0075, sh, 1.4); B(ball([0.022, 0.026, 0.016], 6, 4), { pos: [lx, 0.505, 0.03], bone: sh });
-    B(bevelBox(0.05, 0.05, 0.06, 0.014), { pos: [lx, 0.045, -0.03], bone: ft }); for (let i = 0; i < 4; i++) rod(b, [lx + (i - 1.5) * 0.011, 0.055, 0.0], [lx + (i - 1.5) * 0.019, 0.014, 0.16 - Math.abs(i - 1) * 0.012], 0.0095, 0.0065, 5, { mat: 5, color: C.bone, bone: ft });
+    B(bevelBox(0.05, 0.05, 0.06, 0.014), { pos: [lx, 0.045, -0.03], bone: ft }); for (let i = 0; i < 4; i++) rod(b, [lx + (i - 1.5) * 0.011, 0.055, 0.0], [lx + (i - 1.5) * 0.019, 0.014, 0.16 - Math.abs(i - 1) * 0.012], 0.0095, 0.0065, 5, { mat: 5, color, bone: ft });
     B(bevelBox(0.03, 0.045, 0.055, 0.01), { pos: [x, 0.86, 0], bone: ha }); for (let i = 0; i < 4; i++) { const z = -0.03 + i * 0.02; B(tube([[x, 0.845, z], [x + 0.012 * s, 0.8, z], [x - 0.012 * s, 0.775, z], [x - 0.034 * s, 0.795, z]], 0.0075, 3, 1), { bone: ha }); }
   }
+  if (o.skull === false) return;
   // skull
-  const h = I.head; B(loft(ring([[1.6, 0.046, 0.05, 0.016, 2.3], [1.625, 0.056, 0.074, 0.018, 2.4], [1.655, 0.062, 0.08, 0.012, 2.3], [1.69, 0.071, 0.088, 0.004], [1.73, 0.077, 0.097, -0.004], [1.77, 0.072, 0.092, -0.008], [1.805, 0.045, 0.06, -0.01], [1.818, 0.012, 0.016, -0.01]]), 12), { bone: h }); for (const s of [1, -1]) { b.add(ball([0.0215, 0.0195, 0.013], 8, 5), { mat: 5, color: 0x0b0806, pos: [0.031 * s, 1.692, 0.08], bone: h }); b.add(ball(0.0055, 5, 4), { mat: 6, color: 0x4fd0ff, pos: [0.031 * s, 1.692, 0.093], bone: h }); B(tube([[0.052 * s, 1.715, 0.076], [0.066 * s, 1.672, 0.055], [0.05 * s, 1.655, 0.075]], 0.008, 4), { bone: h }); }
-  B(bevelBox(0.105, 0.014, 0.022, 0.006), { pos: [0, 1.718, 0.083], bone: h }); b.add(bladeShape([[0, 0.022], [-0.012, -0.012], [0.012, -0.012]], 0.004), { mat: 5, color: 0x0b0806, pos: [0, 1.655, 0.096], bone: h }); for (let i = 0; i < 6; i++) B(loft([[0, -0.009, 0, 0.005, 0.005, 4], [0, 0.009, 0, 0.0045, 0.004, 4]], 4), { pos: [(i - 2.5) * 0.0115, 1.607, 0.082 - Math.abs(i - 2.5) * 0.004], bone: h, color: 0xd8cdae });
-  B(tube([[0.054, 1.64, 0.01], [0.05, 1.588, 0.03], [0.026, 1.574, 0.075], [-0.026, 1.574, 0.075], [-0.05, 1.588, 0.03], [-0.054, 1.64, 0.01]], 0.0125, 5), { bone: h }); for (let i = 0; i < 5; i++) B(loft([[0, -0.0075, 0, 0.0045, 0.0045, 4], [0, 0.0075, 0, 0.0045, 0.004, 4]], 4), { pos: [(i - 2) * 0.0115, 1.588, 0.08 - Math.abs(i - 2) * 0.004], bone: h, color: 0xd8cdae });
+  const h = I.head; B(loft(ring([[1.6, 0.046, 0.05, 0.016, 2.3], [1.625, 0.056, 0.074, 0.018, 2.4], [1.655, 0.062, 0.08, 0.012, 2.3], [1.69, 0.071, 0.088, 0.004], [1.73, 0.077, 0.097, -0.004], [1.77, 0.072, 0.092, -0.008], [1.805, 0.045, 0.06, -0.01], [1.818, 0.012, 0.016, -0.01]]), 12), { bone: h }); for (const s of [1, -1]) { b.add(ball([0.0215, 0.0195, 0.013], 8, 5), { mat: 5, color: 0x0b0806, pos: [0.031 * s, 1.692, 0.08], bone: h }); b.add(ball(0.0055, 5, 4), { mat: 6, color: o.eyes ?? 0x4fd0ff, pos: [0.031 * s, 1.692, 0.093], bone: h }); B(tube([[0.052 * s, 1.715, 0.076], [0.066 * s, 1.672, 0.055], [0.05 * s, 1.655, 0.075]], 0.008, 4), { bone: h }); }
+  B(bevelBox(0.105, 0.014, 0.022, 0.006), { pos: [0, 1.718, 0.083], bone: h }); b.add(bladeShape([[0, 0.022], [-0.012, -0.012], [0.012, -0.012]], 0.004), { mat: 5, color: 0x0b0806, pos: [0, 1.655, 0.096], bone: h }); for (let i = 0; i < 6; i++) B(loft([[0, -0.009, 0, 0.005, 0.005, 4], [0, 0.009, 0, 0.0045, 0.004, 4]], 4), { pos: [(i - 2.5) * 0.0115, 1.607, 0.082 - Math.abs(i - 2.5) * 0.004], bone: h, color: o.teeth ?? 0xd8cdae });
+  B(tube([[0.054, 1.64, 0.01], [0.05, 1.588, 0.03], [0.026, 1.574, 0.075], [-0.026, 1.574, 0.075], [-0.05, 1.588, 0.03], [-0.054, 1.64, 0.01]], 0.0125, 5), { bone: h }); for (let i = 0; i < 5; i++) B(loft([[0, -0.0075, 0, 0.0045, 0.0045, 4], [0, 0.0075, 0, 0.0045, 0.004, 4]], 4), { pos: [(i - 2) * 0.0115, 1.588, 0.08 - Math.abs(i - 2) * 0.004], bone: h, color: o.teeth ?? 0xd8cdae });
+}
+export function buildSkeleton() {
+  const S = setup(), b = new GeoBuilder(), I = S.ids, h = I.head; skeletonBody(b, S);
   // grave goods: torn loincloth, rag mantle, rusted cap, sword, broken targe
   const tat = [[1.02, 0.13, 0.095], [0.85, 0.16, 0.13], [0.68, 0.175, 0.15], [0.56, 0.18, 0.16]]; for (const a of [[0.38, 0.62], [-0.14, 0.12]]) skirt(b, S, tat, { arc: a, seg: 6, folds: 2, amp: 0.05, chunk: 9, color: C.tint2 }); b.add(loft(ring([[0.985, 0.132, 0.096], [1.025, 0.13, 0.094]]), 12, { top: false, bottom: false }), { mat: 2, color: C.dleather, bone: I.hips });
   const rag = loft(ring([[1.47, 0.09, 0.09, -0.02], [1.43, 0.2, 0.135, -0.01], [1.36, 0.225, 0.155], [1.27, 0.235, 0.165]]), 9, { arc: [-0.35, 0.17], mod: (u, v) => 1 + 0.05 * v * Math.sin(u * 27) }); b.add(twoSided(rag, 0.006), { mat: 0, chunk: 9, color: C.tint, skin: S.torso }); b.add(loft([[0, 1.735, -0.004, 0.09, 0.112], [0, 1.76, -0.005, 0.09, 0.112], [0, 1.81, -0.008, 0.066, 0.082], [0, 1.835, -0.01, 0.01, 0.014]], 11, { bottom: false }), { mat: 1, chunk: 5, color: C.steel2, bone: h, rot: [0, 0, 0.06], pos: [0.1, 0.0, 0] });
@@ -219,4 +226,4 @@ export function buildBrute() {
   b.add(bevelBox(0.15, 0.36, 0.16, 0.026), { mat: 1, color: C.steel2, pos: [p[0], p[1], 0.94], bone: I.wpn }); for (const s of [1, -1]) { b.add(bevelBox(0.19, 0.06, 0.2, 0.02), { mat: 1, color: C.steel, pos: [p[0], p[1] + 0.17 * s, 0.94], bone: I.wpn }); for (let i = 0; i < 4; i++) b.add(loft([[0, 0, 0, 0.026, 0.026, 6], [0, 0.05, 0, 0.003, 0.003]], 4), { mat: 1, color: C.steel, pos: [p[0] + ((i & 1) - 0.5) * 0.09, p[1] + 0.2 * s, 0.94 + ((i >> 1) - 0.5) * 0.09], rot: [s > 0 ? 0 : Math.PI, 0, 0], bone: I.wpn }); } b.add(loft([[0, 0, 0, 0.034, 0.034], [0, 0.18, 0, 0.003, 0.003]], 6), { mat: 1, color: C.steel, pos: [p[0], p[1], 1.0], rot: [Math.PI / 2, 0, 0], bone: I.wpn }); for (const z of [0.8, -0.6]) b.add(loft([[0, 0, 0, 0.032], [0, 0.05, 0, 0.032]], 8), { mat: 8, color: C.brass, pos: [p[0], p[1], z], rot: [Math.PI / 2, 0, 0], bone: I.wpn });
   return finish(b, BRUTE_BONES);
 }
-export { C as PALETTE, legs, arms, face, loftZ, finish, setup };
+export { C as PALETTE, legs, arms, face, loftZ, finish, finishSteps, setup, ring, fist, torsoRows, skirt, belt, coif, kettle, nasal, greatHelm, pauldron, shieldRim, heater, roundShield, armingSword, battleAxe, cloak };

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createSurfaceMaterial } from '@core/surface.js';
 import { TEX, LAYER } from './textures.js';
 import { TILE_W, TILE_H, TRIM } from './masonry.js';
+import { WX } from './weather.js';
 // ============================================================================
 // WORLD MATERIALS. Everyone uses these so the whole game shares one stone, one oak, one iron.
 //   createStoneMaterial({ name, layers, base, objectSpace, scale, tint, trim })
@@ -116,9 +117,9 @@ const TILE_GLSL = `const vec2 TILE_INV[15]=vec2[15](${Array.from({ length: 15 },
 export { TILE_GLSL };
 export function createPropMaterial({ name = 'prop', layers = [], base = {}, side, sway = false } = {}) {
   return createSurfaceMaterial({ name, base: { color: 0xffffff, roughness: 0.9, vertexColors: true, ...(side !== undefined ? { side } : {}), ...base }, layers: [{
-    ...ST_VERT, uniforms: { ...arrUniforms, uGlow: PROP_GLOW }, fragmentPars: `${ARRAY_PARS}\n${TILE_GLSL}\nuniform float uGlow;`,
+    ...ST_VERT, uniforms: { ...arrUniforms, uGlow: PROP_GLOW, uFlutter: WX.uFlutter }, vertexPars: 'attribute vec3 aSt; uniform float uFlutter;', fragmentPars: `${ARRAY_PARS}\n${TILE_GLSL}\nuniform float uGlow;`,
     // cloth (aSt.y in 2..3 = pinned..free) waves in the wind
-    vertexPosition: sway ? /* glsl */`{ float fr=aSt.y>=2.?aSt.y-2.:0.; if(fr>0.){ vec3 wp=(modelMatrix*vec4(transformed,1.)).xyz; float t=uTime*(2.2+uWind.z); float a=sin(t+wp.x*1.3+wp.y*1.1+wp.z*1.7)*.6+sin(t*1.9+wp.x*2.9-wp.y*2.3+wp.z*2.1)*.3; vec3 wd=vec3(uWind.x,0.,uWind.y); transformed+=(normal*a*.22+wd*(.18+.10*sin(t*.7+wp.y)))*fr*uWind.z*mat3(modelMatrix); } }` : '',
+    vertexPosition: sway ? /* glsl */`{ float fr=aSt.y>=2.?aSt.y-2.:0.; if(fr>0.){ vec3 wp=(modelMatrix*vec4(transformed,1.)).xyz; float t=uTime*3.2+uFlutter; float a=sin(t+wp.x*1.3+wp.y*1.1+wp.z*1.7)*.6+sin(t*1.9+wp.x*2.9-wp.y*2.3+wp.z*2.1)*.3; vec3 wd=vec3(uWind.x,0.,uWind.y); transformed+=(normal*a*.22+wd*(.18+.10*sin(t*.7+wp.y)))*fr*uWind.z*mat3(modelMatrix); } }` : '',
     fragment: /* glsl */`
       float l=floor(vSt.x+.5); int li=int(l); float occ=vSt.y>=1.5?0.:vSt.y; vec2 sc=TILE_INV[li]; vec2 uv=s.uv*sc; float tl=min(l,12.); if(li==14){ uv=boxUV(s.P,s.Ng)*1.25; tl=${LAYER.CLOTH}.; }
       vec2 ux=dFdx(uv),uy=dFdy(uv); vec3 T,B; cotFrame(s.Ng,dFdx(s.P),dFdy(s.P),ux/sc,uy/sc,T,B); arr(tl,uv,ux,uy);

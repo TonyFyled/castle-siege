@@ -186,4 +186,4 @@ export function ogre(rig, pose, a) {
     rig.arm(0, lx * l, ly * l, lz * l, 0.9, py2, -0.4); const f = rig.Rf[0]; rig.orient(B.haL, f, f[2], f[5], f[8], f[1], f[4], f[7]);
   }
 }
-export { FALL };
+export { FALL, key, lower, feet, ankle, twoHand, bowArms, SW, O, lo, F, resetO, env, mix, sat, fr };

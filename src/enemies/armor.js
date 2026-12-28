@@ -129,23 +129,27 @@ export function createArmorMaterial(crowdLayer, { name = 'armor', layers = [], d
 // ---------------------------------------------------------------------------
 // bakeWear: per-vertex crevice occlusion (voxel hemisphere probe) + edge exposure (discrete convexity) -> attribute aOcc
 // ---------------------------------------------------------------------------
-export function bakeWear(g, { cell = 0.03, reach = 5, floor = true } = {}) {
+export function bakeWear(g, o) { const it = bakeWearSteps(g, o); let r = it.next(); while (!r.done) r = it.next(); return r.value; }
+// the same as a generator for game.jobs: a few milliseconds of work between yields
+export function* bakeWearSteps(g, { cell = 0.03, reach = 5, floor = true } = {}) {
   const P = g.attributes.position, N = g.attributes.normal, I = g.index, n = P.count; g.computeBoundingBox(); const bb = g.boundingBox;
   const ox = bb.min.x - cell * 2, oy = bb.min.y - cell * 2, oz = bb.min.z - cell * 2, nx = Math.ceil((bb.max.x - ox) / cell) + 3, ny = Math.ceil((bb.max.y - oy) / cell) + 3, nz = Math.ceil((bb.max.z - oz) / cell) + 3;
   const vox = new Uint8Array(nx * ny * nz), at = (x, y, z) => { const i = Math.floor((x - ox) / cell), j = Math.floor((y - oy) / cell), k = Math.floor((z - oz) / cell); return i < 0 || j < 0 || k < 0 || i >= nx || j >= ny || k >= nz ? -1 : i + nx * (j + ny * k); };
   for (let t = 0; t < I.count; t += 3) {
-    const a = I.getX(t), b = I.getX(t + 1), c = I.getX(t + 2), ax = P.getX(a), ay = P.getY(a), az = P.getZ(a), ux = P.getX(b) - ax, uy = P.getY(b) - ay, uz = P.getZ(b) - az, vx = P.getX(c) - ax, vy = P.getY(c) - ay, vz = P.getZ(c) - az;
+    if (t % 18000 === 17997) yield; const a = I.getX(t), b = I.getX(t + 1), c = I.getX(t + 2), ax = P.getX(a), ay = P.getY(a), az = P.getZ(a), ux = P.getX(b) - ax, uy = P.getY(b) - ay, uz = P.getZ(b) - az, vx = P.getX(c) - ax, vy = P.getY(c) - ay, vz = P.getZ(c) - az;
     const m = Math.max(Math.hypot(ux, uy, uz), Math.hypot(vx, vy, vz)), s = Math.min(24, Math.max(1, Math.ceil(m / (cell * 0.8))));
     for (let i = 0; i <= s; i++) for (let j = 0; j <= s - i; j++) { const u = i / s, v = j / s, q = at(ax + ux * u + vx * v, ay + uy * u + vy * v, az + uz * u + vz * v); if (q >= 0) vox[q] = 1; }
   }
+  yield;
   // convexity: neighbours below the tangent plane = exposed edge (vertices welded by position)
   const key = new Map(), id = new Int32Array(n), px = [], acc = []; for (let i = 0; i < n; i++) { const k = `${Math.round(P.getX(i) * 2000)},${Math.round(P.getY(i) * 2000)},${Math.round(P.getZ(i) * 2000)}`; let q = key.get(k); if (q === undefined) { q = px.length; key.set(k, q); px.push([P.getX(i), P.getY(i), P.getZ(i), 0, 0, 0]); acc.push([0, 0]); } id[i] = q; const e = px[q]; e[3] += N.getX(i); e[4] += N.getY(i); e[5] += N.getZ(i); }
   for (const e of px) { const l = Math.hypot(e[3], e[4], e[5]) || 1; e[3] /= l; e[4] /= l; e[5] /= l; }
   for (let t = 0; t < I.count; t += 3) for (let e = 0; e < 3; e++) { const a = id[I.getX(t + e)], b = id[I.getX(t + ((e + 1) % 3))]; if (a === b) continue; const A = px[a], B = px[b], dx = B[0] - A[0], dy = B[1] - A[1], dz = B[2] - A[2], l = Math.hypot(dx, dy, dz) || 1; acc[a][0] -= (A[3] * dx + A[4] * dy + A[5] * dz) / l; acc[a][1]++; acc[b][0] += (B[3] * dx + B[4] * dy + B[5] * dz) / l; acc[b][1]++; }
+  yield;
   const dirs = []; for (let i = 0; i < 26; i++) { const y = 1 - (2 * (i + 0.5)) / 26, r = Math.sqrt(1 - y * y), a = i * 2.39996; dirs.push([Math.cos(a) * r, y, Math.sin(a) * r]); }
   const out = new Float32Array(n * 2);
   for (let i = 0; i < n; i++) {
-    const nX = N.getX(i), nY = N.getY(i), nZ = N.getZ(i), x = P.getX(i) + nX * cell * 1.6, y = P.getY(i) + nY * cell * 1.6, z = P.getZ(i) + nZ * cell * 1.6; let o = 0, tot = 0;
+    if (i % 2500 === 2499) yield; const nX = N.getX(i), nY = N.getY(i), nZ = N.getZ(i), x = P.getX(i) + nX * cell * 1.6, y = P.getY(i) + nY * cell * 1.6, z = P.getZ(i) + nZ * cell * 1.6; let o = 0, tot = 0;
     for (const d of dirs) { const w = d[0] * nX + d[1] * nY + d[2] * nZ; if (w < 0.15) continue; tot += w; for (let s = 1; s <= reach; s++) { const r = cell * (0.6 + s * 1.15), yy = y + d[1] * r; if (floor && yy < bb.min.y) { o += w * 0.5; break; } const q = at(x + d[0] * r, yy, z + d[2] * r); if (q >= 0 && vox[q]) { o += w * (1 - (s - 1) / (reach + 1)); break; } } }
     const e = acc[id[i]]; out[i * 2] = Math.min(1, Math.pow(o / (tot || 1), 1.15)); out[i * 2 + 1] = Math.min(1, Math.max(0, (e[1] ? e[0] / e[1] : 0) * 2.1 - 0.12));
   }

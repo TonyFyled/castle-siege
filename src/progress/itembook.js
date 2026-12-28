@@ -1,0 +1,57 @@
+// ============================================================================
+// EQUIPMENT — thirty named pieces. Rarity belongs to the piece: a good name is always worth finding.
+//   { id, slot, hero: [who may wear it] | null, r: rarity 0..4, name, icon, look, fx: modifier bag, power?, note? (the power in words), lore }
+// Reforging (0..3) stretches every number by a fifth of its own worth per level; powers stay as they are.
+// ============================================================================
+export const SLOTS = ['weapon', 'armour', 'accessory', 'relic'], SLOT_NAME = { weapon: 'Weapon', armour: 'Armour', accessory: 'Accessory', relic: 'Relic' };
+export const RARITY = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'], RARITY_VAR = ['--r-common', '--r-uncommon', '--r-rare', '--r-epic', '--r-legendary'];
+export const MAX_LEVEL = 3;
+export const REFORGE = [12, 18, 30, 50, 80], MELT = [4, 7, 13, 26, 55];      // renown: reforging level n costs n × the first; melting pays the second
+const W = ['warlord'], A = ['archmage'], R = ['ranger'], P = ['paladin'], IRON = ['warlord', 'paladin'], LIGHT = ['archmage', 'ranger'];
+const look = (shape, color, glow = null) => ({ shape, color, glow });
+export const ITEMS = [
+  // ---- weapons
+  { id: 'levySword', slot: 'weapon', hero: W, r: 0, name: 'Levy’s Greatsword', icon: 'iGreatsword', look: look('greatsword', 0x9aa0a6), fx: { 'hero.damage': 1.05 }, lore: 'Issued, returned, issued again. Nobody remembers the first name on the tag.' },
+  { id: 'headsman', slot: 'weapon', hero: W, r: 1, name: 'Headsman’s Edge', icon: 'iCleaver', look: look('cleaver', 0x7f8489), fx: { 'hero.damage': 1.07, 'hero.q.damage': 1.1 }, lore: 'Square at the end, because it was never meant for stabbing.' },
+  { id: 'stormcleaver', slot: 'weapon', hero: W, r: 2, name: 'Stormcleaver', icon: 'iRunesword', look: look('runesword', 0xa9b7c4, 0x9fc4ff), fx: { 'hero.damage': 1.1, 'hero.e.radius': 1.15 }, lore: 'Struck by lightning on the anvil. The smith kept both the blade and the limp.' },
+  { id: 'fallenKing', slot: 'weapon', hero: W, r: 4, name: 'Sword of the Fallen King', icon: 'iKingsword', look: look('kingsword', 0xc9ccd2, 0xffc868), fx: { 'hero.damage': 1.15, 'hero.f.damage': 1.15 }, power: 'fallenKing', note: 'Every sixth foe the hero fells looses the dead king’s anger: a wave of cold steel, 90 damage to all within 6 m.', lore: 'He lost the battle, the crown and his head. He never let go of the hilt.' },
+  { id: 'ashStaff', slot: 'weapon', hero: A, r: 0, name: 'Ashwood Staff', icon: 'iStaff', look: look('staff', 0x7a5a38, 0xa7c8ff), fx: { 'hero.damage': 1.05 }, lore: 'A walking stick that has listened to a great deal of Latin.' },
+  { id: 'rimeStaff', slot: 'weapon', hero: A, r: 2, name: 'Rimewood Staff', icon: 'iFroststaff', look: look('froststaff', 0xa9d5e6, 0x9fe6ff), fx: { 'hero.damage': 1.06, 'hero.e.duration': 1.2, 'hero.e.radius': 1.1 }, lore: 'Cut from a tree that stands in the ice, and has leaves.' },
+  { id: 'starStaff', slot: 'weapon', hero: A, r: 3, name: 'Staff of Falling Stars', icon: 'iStarstaff', look: look('starstaff', 0x4b3f7a, 0xd08cff), fx: { 'hero.damage': 1.12, 'hero.f.radius': 1.15, 'hero.ult': 1.12 }, lore: 'The stone at its head arrived by itself, at night, through a roof.' },
+  { id: 'yewBow', slot: 'weapon', hero: R, r: 0, name: 'Yew Longbow', icon: 'iLongbow', look: look('longbow', 0x8a6a40), fx: { 'hero.damage': 1.05 }, lore: 'As tall as the archer, and less inclined to complain.' },
+  { id: 'hornBow', slot: 'weapon', hero: R, r: 1, name: 'Horn Recurve', icon: 'iRecurve', look: look('recurve', 0xb59b6d), fx: { 'hero.damage': 1.06, 'hero.q.damage': 1.12 }, lore: 'Sinew, horn and glue, made by riders who measure distance in days.' },
+  { id: 'emberstring', slot: 'weapon', hero: R, r: 3, name: 'Emberstring', icon: 'iEmberbow', look: look('emberbow', 0x5a2a1a, 0xff8a3a), fx: { 'hero.damage': 1.1, 'hero.e.radius': 1.15 }, power: 'emberstring', note: 'Whatever the hero strikes catches fire: 6 damage a second for 4 seconds.', lore: 'The string is a thread pulled from a burning banner. It is still burning.' },
+  { id: 'chapelMace', slot: 'weapon', hero: P, r: 0, name: 'Chapel Mace', icon: 'iMace', look: look('mace', 0xa8a59a), fx: { 'hero.damage': 1.05 }, lore: 'It hung above the font for a century. The nail is still in the wall.' },
+  { id: 'dawnhammer', slot: 'weapon', hero: P, r: 2, name: 'Dawnhammer', icon: 'iWarhammer', look: look('hammer', 0xd8c48a, 0xffe39a), fx: { 'hero.damage': 1.09, 'hero.q.damage': 1.15 }, lore: 'Rings like a bell when it lands. People have been known to kneel.' },
+  { id: 'oathkeeper', slot: 'weapon', hero: P, r: 4, name: 'Oathkeeper', icon: 'iHolysword', look: look('holysword', 0xe8e2cc, 0xffe39a), fx: { 'hero.damage': 1.13, 'hero.ult': 1.15 }, power: 'oathkeeper', note: 'Each gift the hero uses also closes the wounds of soldiers within 10 m: 12 % of their health.', lore: 'Three vows are cut into the fuller. The third has never been read aloud.' },
+  // ---- armour
+  { id: 'gambeson', slot: 'armour', hero: null, r: 0, name: 'Quilted Gambeson', icon: 'iGambeson', look: look('gambeson', 0x8d7550), fx: { 'hero.hp': 1.06 }, lore: 'Eleven layers of linen and one of stubbornness.' },
+  { id: 'brigandine', slot: 'armour', hero: null, r: 1, name: 'Captain’s Brigandine', icon: 'iBrigandine', look: look('brigandine', 0x7a2a22), fx: { 'hero.hp': 1.1 }, lore: 'The rivets show on the outside, like the captain’s temper.' },
+  { id: 'wardenCloak', slot: 'armour', hero: LIGHT, r: 1, name: 'Warden’s Cloak', icon: 'iCloak', look: look('cloak', 0x4d5a3c), fx: { 'hero.speed': 1.08, 'hero.taken': 0.95 }, lore: 'The colour of whatever is behind it.' },
+  { id: 'towerPlate', slot: 'armour', hero: IRON, r: 2, name: 'Tower Plate', icon: 'iPlate', look: look('plate', 0x9ea4ab), fx: { 'hero.hp': 1.16, 'hero.taken': 0.93, 'hero.speed': 0.95 }, lore: 'Two squires to put it on. A third to help you up.' },
+  { id: 'starweave', slot: 'armour', hero: A, r: 2, name: 'Starweave Robe', icon: 'iRobe', look: look('starrobe', 0x2e3566, 0xcdb8ff), fx: { 'hero.cooldown': 0.92, 'hero.hp': 1.06 }, lore: 'Embroidered on the one night in a century when the thread glows.' },
+  { id: 'dragonhide', slot: 'armour', hero: null, r: 3, name: 'Dragonhide Armor', icon: 'iDragonhide', look: look('dragonhide', 0x5c1f18, 0xff6a2a), fx: { 'hero.hp': 1.14, 'hero.taken': 0.92 }, power: 'dragonhide', note: 'Foes who come within 3.5 m of the hero catch fire: 8 damage a second.', lore: 'Shed, not flayed. The dragon is said to be asking after it.' },
+  { id: 'saintMail', slot: 'armour', hero: IRON, r: 4, name: 'Mail of the Nameless Saint', icon: 'iSaintmail', look: look('saintmail', 0xe4ddc4, 0xffe39a), fx: { 'hero.hp': 1.2, 'hero.recovery': 0.75 }, power: 'lastPrayer', note: 'Once a night, below 30 % health: a burst of light heals the hero by 35 % and throws the enemy back.', lore: 'No name on the tomb, no body in it. Only this, folded.' },
+  // ---- accessories
+  { id: 'ironSignet', slot: 'accessory', hero: null, r: 0, name: 'Iron Signet', icon: 'iRing', look: look('ring', 0x7d7f84), fx: { 'hero.hp': 1.03, 'hero.damage': 1.02 }, lore: 'The crest is worn away. The authority, somehow, is not.' },
+  { id: 'whetstone', slot: 'accessory', hero: null, r: 0, name: 'Veteran’s Whetstone', icon: 'iWhetstone', look: look('whetstone', 0x6d6a62), fx: { 'hero.damage': 1.04 }, lore: 'Hollowed in the middle by thirty winters of the same small habit.' },
+  { id: 'hourglass', slot: 'accessory', hero: null, r: 1, name: 'Siege Hourglass', icon: 'iHourglass', look: look('hourglass', 0xb58a3a), fx: { 'hero.cooldown': 0.94 }, lore: 'Runs a little fast. Nobody has the heart to correct it.' },
+  { id: 'courierBoots', slot: 'accessory', hero: null, r: 1, name: 'Courier’s Boots', icon: 'iBoots', look: look('boots', 0x5a4028), fx: { 'hero.speed': 1.08 }, lore: 'They have outrun two armies and one marriage.' },
+  { id: 'journal', slot: 'accessory', hero: null, r: 2, name: 'Campaign Journal', icon: 'iJournal', look: look('journal', 0x6b3b22), fx: { 'hero.xp': 1.25 }, lore: 'Every mistake is written down once. That is the whole trick.' },
+  { id: 'falconEye', slot: 'accessory', hero: R, r: 2, name: 'Falcon’s Eye', icon: 'iFalcon', look: look('falcon', 0xc79a3c, 0xffe08a), fx: { 'hero.damage': 1.05, 'hero.r.duration': 1.35 }, lore: 'Set in silver. It turns to look at things before you do.' },
+  { id: 'guardianShield', slot: 'accessory', hero: IRON, r: 3, name: 'Guardian’s Shield', icon: 'iShield', look: look('shield', 0x8e2a23, 0xffe39a), fx: { 'hero.taken': 0.9 }, power: 'guardianShield', note: 'Soldiers within 9 m of the hero take 15 % less damage.', lore: 'The dents are all on the front. Its owner was proud of that.' },
+  { id: 'arcaneCrystal', slot: 'accessory', hero: null, r: 3, name: 'Arcane Crystal', icon: 'iCrystal', look: look('crystal', 0x6d4fb0, 0xd08cff), fx: { 'hero.cooldown': 0.92, 'hero.ult': 1.1 }, power: 'arcaneCrystal', note: 'Each gift the hero uses also throws lightning at the three nearest foes within 14 m: 45 damage each.', lore: 'It hums when it is hungry, and it is usually hungry.' },
+  { id: 'warDrum', slot: 'accessory', hero: W, r: 3, name: 'Drum of the Old Guard', icon: 'iDrum', look: look('drum', 0x7a3a22), fx: { 'hero.r.radius': 1.2, 'hero.r.duration': 1.25, 'soldier.morale': { add: 6 } }, lore: 'The skin has been replaced twice. The rhythm never.' },
+  { id: 'crownShard', slot: 'accessory', hero: null, r: 4, name: 'Shard of the First Crown', icon: 'iShard', look: look('shard', 0xf0b64c, 0xffd27a), fx: { 'hero.ult': 1.2, 'hero.damage': 1.06 }, power: 'crownShard', note: 'The hero’s ultimate stirs the garrison: every tower fires 25 % faster for 10 seconds.', lore: 'One point of nine. The other eight have not been found by anyone who came back.' },
+];
+const byId = new Map(ITEMS.map((i) => [i.id, i])); export const itemById = (id) => byId.get(id) || null;
+export const canWear = (it, heroId) => !it.hero || it.hero.includes(heroId);
+// numbers of a piece at a reforging level
+export function itemBag(it, level = 0) { const k = 1 + 0.2 * level, o = {}; for (const key in it.fx) { const v = it.fx[key]; o[key] = typeof v === 'number' ? +(1 + (v - 1) * (v < 1 && !/taken|cooldown|recovery/.test(key) ? 1 : k)).toFixed(4) : { add: Math.round(v.add * k) }; } return o; }
+export const reforgeCost = (it, level) => (level >= MAX_LEVEL ? null : REFORGE[it.r] * (level + 1));
+export const meltValue = (it, level = 0) => { let v = MELT[it.r]; for (let i = 0; i < level; i++) v += Math.round(REFORGE[it.r] * (i + 1) * 0.5); return v; };
+// ---- fair drops. q = how deep the night is (0..1); weights in words are shown to the player as they are
+export const quality = (night, boss, renown = 1) => Math.min(1, night / 22 + (boss ? 0.22 : 0) + Math.max(0, renown - 1) * 0.12);
+export function odds(night, boss = false, renown = 1) { const q = quality(night, boss, renown), w = [58 * (1 - q) ** 1.6, 28 * (1 - q * 0.5), 10 + 16 * q, 2.5 + 13 * q, 0.5 + 5.5 * q]; if (boss) w[0] *= 0.35; const s = w.reduce((a, b) => a + b, 0); return w.map((x) => x / s); }
+export const PITY = { night: 3, plain: 6 };                              // the fourth night without a find always gives one; so does the seventh find without a rare one give at least a rare
+export const dropChance = (dry) => (dry >= PITY.night ? 1 : 0.22 + 0.16 * dry);
