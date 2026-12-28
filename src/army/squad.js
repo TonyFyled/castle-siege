@@ -51,9 +51,16 @@ export class Squad {
   }
   // the wounded step back, the fresh step up
   relieve() { if (this.units.length < 3 || this.F.ring) return; let a = null, b = null; for (const u of this.units) { if (!u.slot || u.air) continue; if (u.slot.rank === 0 && u.hp < u.maxHp * 0.38 && (!a || u.hp < a.hp)) a = u; else if (u.slot.rank > 0 && u.hp > u.maxHp * 0.65 && (!b || u.hp > b.hp)) b = u; } if (a && b && a.inPlace() && b.inPlace()) { const s = a.slot; a.slot = b.slot; b.slot = s; a.tgt = null; a.think = b.think = 0; } }
+  // bowmen who shoot the squad from beyond its reach: run them down for a while if nobody guards them well, then back to the post
+  sortie(g, c) {
+    const q = this.stung, now = this.game.time, e = q && q.src; if (!e || !e.alive || q.n < 3 || now - q.t > 6 || now - (q.went || -99) < 24 || this.mood < 35 || c.y > PLATEAU_Y + 3) return false; const p = e.position;
+    if (hypot(p.x - g.x, p.z - g.z) > 32 || this.game.world.isInsideCastle(p.x, p.z) !== this.game.world.isInsideCastle(c.x, c.z) || !this.game.paths.lineFree(c.x, c.z, p.x, p.z)) return false;
+    let near = 0; for (const o of this.game.enemies.queryRadius(p.x, p.z, 8, foes) || foes) if (o.alive) near += o.big ? 4 : (o.def && o.def.range > 8) ? 0.5 : 1; if (near > this.units.length * 0.8 + 1) return false;
+    q.went = now; q.n = 0; this.army.say(this, 'After their archers!', 'info'); this.set('attack', goalAt(this.game, p.x, p.y, p.z), e); this.prev = { t: 15, type: 'defend', goal: g }; return true;
+  }
   // trouble close to the post: a breach, climbers, or the enemy among the archers
   watch(dt) {
-    const g = this.order.goal; if (!g || g.kind !== 'ground' || this.F.leash < 5) return; this.alarm -= dt; if (this.alarm > 0) return; this.alarm = 0.8; const c = this.center(this.army.tmp); let best = null, bd = 1e9; for (const e of this.game.enemies.queryRadius(g.x, g.z, 16, foes) || foes) { if (!e.alive || abs(e.position.y - c.y) > 2.2 || e.fly > 1.5) continue; const v = hypot(e.position.x - g.x, e.position.z - g.z) - (e.tgt && e.tgt.kind === 'soldier' && e.tgt.def.ranged ? 7 : 0); if (v < bd && (e.inside || v < 9)) { bd = v; best = e; } } this.target = best && this.game.paths.lineFree(c.x, c.z, best.position.x, best.position.z) ? best : null;
+    const g = this.order.goal; if (!g || g.kind !== 'ground' || this.F.leash < 5) return; this.alarm -= dt; if (this.alarm > 0) return; this.alarm = 0.8; const c = this.center(this.army.tmp); let best = null, bd = 1e9; for (const e of this.game.enemies.queryRadius(g.x, g.z, 16, foes) || foes) { if (!e.alive || abs(e.position.y - c.y) > 2.2 || e.fly > 1.5) continue; const v = hypot(e.position.x - g.x, e.position.z - g.z) - (e.tgt && e.tgt.kind === 'soldier' && e.tgt.def.ranged ? 7 : 0); if (v < bd && (e.inside || v < 9)) { bd = v; best = e; } } if (!best && this.sortie(g, c)) return; this.target = best && this.game.paths.lineFree(c.x, c.z, best.position.x, best.position.z) ? best : null;
   }
   here() { const c = this.center(this.army.tmp); return goalAt(this.game, c.x, c.y, c.z, this.units[0] ? this.units[0].yaw : 0); }
 

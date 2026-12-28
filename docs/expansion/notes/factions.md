@@ -1,12 +1,16 @@
-# Factions — state of work
-## Done
-- Enemy core opened for new units (`src/enemies`): lazily built looks, `def.hooks`, `brains.roles`, `siege.controllers`, `strategist`, `squadStep`, flight, dashes, ghosts, fear / taunt / mark.
-- `src/factions`: kit, layer, poses, data, iron (models), fx, field, roles, shots, bosses (all four written), tactics, wavebook (rotation + strength per night), index.
-- Iron Legion runs in real nights 1–5 with the General (three phases, standard, volley, charge). Published.
-## Next
-1. Undead models (`undead.js`), then orc.js, infernal.js; each: portraits, battle, boss fight, publish. `wavebook.CYCLE` only uses armies whose looks exist in `looks.js`.
-2. Codex page (J), icons, guide. 3. Balance with `tests/economy_balance.mjs`, performance, QA parts siege boss ladders ogre magic perf, reset test.
-## Known problems
-- Bosses other than the General are written but not yet run (their bodies are missing).
-## Tests
-- `tests/factions_look.mjs` portraits, `tests/factions_battle.mjs` one night or spawn list, `tests/factions_balance.mjs` table of all nights.
+# Factions: state of work
+
+**Done and seen in the game**
+- Core (src/enemies): lazy looks (`defineLooks`, `lookSteps`), roles and controllers for new armies, statuses taunt/fear/mark/snag, fights with soldiers, heroes, allies.
+- Iron Legion: 6 units, General (exp-legion 8/8 on the merged game). Undead: 7 units, Lich King (shards, bolts, raising, frost; dies, FBOSS_DEAD). Orc Horde: 7 units, War Chief. Infernal Legion: 6 units, Overlord.
+- All four are in the rotation (`BY_FACTION` in looks.js); night composition in wavebook.js, targets in tactics.js.
+- Codex page (J): codex.js, stills in portraits.js, icons in icons.js; test tests/factions_codex.mjs.
+
+**How to test**
+- Portraits: `tests/factions_look.mjs` (LOOKS, GAP, SHOTS). Battles and nights: `tests/factions_battle.mjs` (NIGHT or SPAWN, T, DT, TOWERS, SHOTS, PRE, DO, IMMORTAL). Strength per night: `tests/factions_balance.mjs`.
+
+**Next**
+- Real nights 6 to 20 and mixed nights, double reset, balance against the old table, 130 units CPU and draw calls, old QA parts, camp banners per army.
+
+**Known problems**
+- None open that stops a night. Update this list when something is found.

@@ -1,0 +1,3 @@
+export default async ({ ev, ff, cam, shot, log }) => { await ev(`game.state.startGame(); game.events.trigger('rain',{force:true,quiet:true})`); await ff(14); for (let i = 0; i < 6; i++) await ev(`game.debug.frame()`);
+  const R = await ev(`return game.WORLD?1:0`).catch(() => 0); const p = await ev(`let b=null,bd=1e9; for(let a=0;a<360;a+=3) for(let r=60;r<240;r+=4){ const x=Math.sin(a/57.3)*r,z=Math.cos(a/57.3)*r,h=game.world.heightAt(x,z); if(h<${process.env.WL || -5.2}&&r<bd){bd=r;b=[x,z,h];} } return b`); log(JSON.stringify(p));
+  if (p) { const [x, z] = p, l = Math.hypot(x, z), ux = x / l, uz = z / l; await cam([x - ux * 9, 5, z - uz * 9, x + ux * 6, -1, z + uz * 6]); await shot('shots/exp/river_rain.png'); } };

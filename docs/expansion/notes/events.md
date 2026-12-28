@@ -23,6 +23,14 @@ Mean / median as share of a clear night. Rule: never below 85 %.
 | arcane storm | 114 / 118 % | 112 / 113 % | 114 / 116 % |
 | eclipse | 110 / 122 % | 112 / 114 % | 107 / 109 % |
 
+## Last check (code identical to published/)
+- events.mjs weather, kingdom, army, rules: all pass. Old parts build 15/15, walls 4/4, camera 2/2.
+- Clear weather against the previous build, mean difference of 255: at most 0.17 from above and on the wall. The ward differs by 1.5 to 2.1, but the same code
+  run twice differs there by 1.7 to 3.2 (people and flames move).
+
+## Next
+- Nothing open in these folders. events-run.mjs (ten nights) was last run before the night-light change; run it again after integration.
+
 ## Known problems
 - River has no rain rings or ice (src/fx/water.js); dust motes still drift in rain and snow (src/fx/ambient.js). Both read SHARED.uRain / uSnow easily.
 - Frame time on a real graphics card is not measured, only draw calls and CPU time.

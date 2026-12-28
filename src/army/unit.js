@@ -43,6 +43,7 @@ export class Soldier {
     if (this.actor) this.actor.hit = 1; this.hurtAt = this.game.time; this.foughtAt = this.game.time; let dx = 0, dz = 0; if (info.dir) { dx = info.dir.x; dz = info.dir.z; } else if (source && source.position) { dx = this.position.x - source.position.x; dz = this.position.z - source.position.z; } const l = hypot(dx, dz) || 1, c = cos(this.yaw), s = sin(this.yaw); dx /= l; dz /= l; this.hx = dx * c - dz * s; this.hz = dx * s + dz * c;
     if (info.type !== 'fire' || a > 8) { const big = a / this.maxHp; if (big > (this.squad.F.wall ? 0.34 : 0.2) || (info.type === 'blunt' && big > 0.12 && Math.random() < 0.6)) this.stun(0.45); else if (!this.clip && big > 0.05) this.play('stagger', null, 1.6); }
     if (source && source.team === 'attacker' && source.alive && !this.tgt && !this.def.ranged && abs((source.position?.y ?? 99) - this.position.y) < 2) this.think = 0; this.squad.shaken(a / this.maxHp);
+    if (source && source.team === 'attacker' && source.alive && !source.big && source.position && hypot(source.position.x - this.position.x, source.position.z - this.position.z) > 9) { const q = this.squad.stung ||= { src: null, t: -99, n: 0 }; if (this.game.time - q.t > 6) q.n = 0; q.n++; q.t = this.game.time; if (!q.src || !q.src.alive) q.src = source; }
   }
   onDeath(source, info) { this.army.fallen(this, source, info || {}); }
   onStatus(n, o = {}) {

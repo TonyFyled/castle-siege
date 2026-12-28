@@ -1,0 +1,7 @@
+// A squad that holds its ground runs down bowmen who shoot it from beyond its reach, and comes back; it stays when they are guarded.
+import { setup } from './qa-lib.mjs';
+export default async (T) => {
+  const { ev, ff } = T, { ok, newGame, done } = await setup(T, 'sortie');
+  const field = async (guard) => { await newGame(3000); await ev(`window.S=game.army.spawnSquad('sword',6,{free:true,pos:{x:0,z:60}}); game.army.order([S],{type:'defend',x:0,z:60})`); await ff(2); await ev(`window.F=[]; for(let i=0;i<4;i++) F.push(game.enemies.spawn('archer',{x:-5+i*3,z:84},{lane:'center'})); ${guard ? "for(let i=0;i<14;i++) F.push(game.enemies.spawn('infantry',{x:-7+i,z:87},{lane:'center'}));" : ''} for (const e of F) { e.hold=true; }`); };
+  await field(false); let out = 0, end = null; for (let i = 0; i < 14; i++) { await ff(4); const r = await ev(`const v=S.units.reduce((a,u)=>a+u.position.z/S.units.length,0); return {z:+v.toFixed(1),men:S.units.length,foes:F.filter(e=>e.alive).length,o:S.order.type}`); out = Math.max(out, r.z); end = r; if (!r.foes && i > 9) break; } ok('S1', 'They run the bowmen down', end.foes === 0 && end.men >= 3, JSON.stringify([out, end])); await ff(8); const h = await ev(`return [+(S.units.reduce((a,u)=>a+Math.hypot(u.position.x-S.order.goal.x,u.position.z-S.order.goal.z),0)/S.units.length).toFixed(1),S.order.type]`); ok('S2', 'and return to their post', h[0] < 4 && h[1] === 'defend', JSON.stringify(h)); done();
+};

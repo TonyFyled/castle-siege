@@ -1,3 +1,4 @@
+import { RINGS } from '../world/weatherSurface.js';
 import * as THREE from 'three';
 import { WORLD, PLATEAU_Y, KEEP } from '@core/config.js';
 import { withShared, GLSL_NOISE, GLSL_SHARED, GLSL_ATMOS } from '@core/shared.js';
@@ -157,7 +158,10 @@ void main(){
   #endif
   // small rings lapping at the waterline
   float lap=sin(dp*19.-uTime*2.1+n1.r*9.+s*.35)*smoothstep(.75,.05,dp); g.y+=lap*.045*sign(t)*step(.02,dp);
-  vec3 gw=T*g.x+B*g.y; vec3 N=normalize(vec3(-gw.x,1.,-gw.z)); { vec3 dx=dFdx(N),dy=dFdy(N); gVar+=min(.22*(dot(dx,dx)+dot(dy,dy)),.10); }
+  vec3 gw=T*g.x+B*g.y;
+  // rain: rings where the drops fall, a broken mirror further off
+  if(uRain>.01){ float cs_far=length(cameraPosition-vP),cs_n=smoothstep(42.,14.,cs_far); if(cs_n>0.){ vec2 cs_ring; float cs_drop; ${RINGS.replace('s.P.xz', 'vP.xz')} gw+=vec3(cs_ring.x,0.,cs_ring.y)*.45*uRain*cs_n; } gVar+=uRain*.018*(1.-.6*cs_n); }
+  vec3 N=normalize(vec3(-gw.x,1.,-gw.z)); { vec3 dx=dFdx(N),dy=dFdy(N); gVar+=min(.22*(dot(dx,dx)+dot(dy,dy)),.10); }
   float nv=dot(N,V); if(nv<.04){ N=normalize(N+V*(.04-nv)); nv=.04; } float sig=sqrt(gVar);
   // ---- light
   float sh=receiveShadow?getShadowMask():1.; vec3 sunE=uSunColor*max(uSunDir.y,0.)*sh*.3183, ambE=uAmbSky*.36+mix(uHor,uZen,.45)*.42; vec3 E=sunE+ambE+uFlash*vec3(.10,.13,.20);
