@@ -3,7 +3,7 @@ export default async ({ ev, ff, log, page, shot }) => {
   const st = () => ev(`return {ph:game.state.phase,gold:game.economy.gold,n:game.defense.structures.length,placing:game.build.placing,tgt:game.build.targeting,sel:game.build.selected&&(game.build.selected.type),paused:game.paused,speed:game.speed,page:game.ui.menus.active,lanes:game.build.lanesShown,w:game.waves.wave}`);
   const at = (x, z) => ev(`game.camera.updateMatrixWorld(); const V=game.camera.position.clone().set(${x},game.world.heightAt(${x},${z}),${z}).project(game.camera); return [(V.x*.5+.5)*game.width,(-V.y*.5+.5)*game.height]`);
   const mv = async (x, z) => { const p = await at(x, z); await page.mouse.move(p[0] - 4, p[1] - 3); await page.mouse.move(...p); await ff(0.15); return p; };
-  await ev(`game.ui.testVisible=true`); await ff(0.3); await page.click('.grand'); await ff(6); let s = await st(); ok('click Begin starts day', s.ph === 'day' && !s.page, JSON.stringify(s));
+  await ev(`game.ui.testVisible=true`); await ff(0.3); await page.click('.grand'); await ff(1); await page.getByRole('button', { name: /^march with/i }).first().click(); await ff(6); await ev(`game.hero.reset()`); let s = await st(); ok('click Begin starts day', s.ph === 'day' && !s.page, JSON.stringify(s));
   // the spot must be free of HUD: find candidate positions on screen centre
   const spots = [[20, 50], [12, 48], [-14, 48], [24, 20], [-22, 20], [18, 56], [16, 22], [-16, 22]]; const free = [];
   for (const [x, z] of spots) { const p = await at(x, z); const r = await ev(`const e=document.elementFromPoint(${p[0]},${p[1]}); const c=game.defense.canPlace('archer',${x},${z}); return [e&&e.id,c.ok]`); if (r[0] === 'view' && r[1]) free.push([x, z]); } log('free spots', JSON.stringify(free));

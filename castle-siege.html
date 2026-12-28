@@ -35140,7 +35140,7 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
 .ghostplate{display:none;width:max-content;padding:.55em .8em .6em;background:linear-gradient(rgba(38,30,22,.95),rgba(18,14,10,.95));box-shadow:0 0 0 1px #050403,inset 0 1px 0 rgba(220,196,150,.2)}.ghostplate.on{display:block}.ghostplate>div:first-child{display:flex;justify-content:space-between;gap:1.4em}.ghostplate b{font-weight:400;font-size:1.12em}.gc{color:var(--candle)}.ghostplate p{display:none;max-width:22em;color:var(--blood);font-style:italic}.ghostplate p.on{display:block}.gk{display:flex;gap:.9em;margin-top:.28em;color:var(--dim);font-size:.92em;white-space:nowrap}.gk kbd{margin-right:.28em}
 .pennant{display:none}.pennant.on{display:block}.pennant.off{visibility:hidden}.pennant b,.pennant span{position:relative;display:flex;width:max-content;transform:translate(-50%,-100%)}.pennant b{font-weight:400;background:var(--madder);color:#fff0d2;padding:.14em .8em .18em;font-variant-caps:small-caps;letter-spacing:.03em}
 .pennant span{gap:.75em;background:linear-gradient(#2a211a,#15100c);padding:.28em 1.1em .34em .8em;clip-path:polygon(0 0,100% 0,calc(100% - .6em) 50%,100% 100%,0 100%)}.pennant i{font-style:normal;display:flex;align-items:center;gap:.22em}.pennant .ic{width:1.45em;height:1.45em}
-.cs .alarm{display:none;align-items:center;gap:.45em;margin:-1.2em 0 0 -1.4em;color:#fff0d2;text-shadow:0 1px 3px #000,0 0 5px #000}.cs .alarm.on{display:flex;animation:fadein .2s}.as{position:relative;width:2.5em;height:2.5em;display:grid;place-items:center;border-radius:50%;background:radial-gradient(circle at 40% 30%,#b53d30,#5c1611);box-shadow:0 0 0 2px #120806}.as .ic{width:1.5em;height:1.5em}.alarm b{font-weight:400;max-width:9em;line-height:1.1}.alarm.hard .as{animation:throb .7s infinite alternate}@keyframes throb{to{box-shadow:0 0 0 2px #120806,0 0 0 6px rgba(214,66,48,.6)}}
+.cs .alarm{display:none;align-items:center;gap:.45em;margin:-1.2em 0 0 -1.4em;color:#fff0d2;text-shadow:0 1px 3px #000,0 0 5px #000}.cs .alarm.on{display:flex;animation:fadein .2s}.as{position:relative;width:2.5em;height:2.5em;display:grid;place-items:center;border-radius:50%;background:radial-gradient(circle at 40% 30%,#b53d30,#5c1611);box-shadow:0 0 0 2px #120806}.as .ic{width:1.5em;height:1.5em}.cs .alarm.flip{flex-direction:row-reverse;text-align:right}.alarm b{font-weight:400;max-width:9em;line-height:1.1}.alarm.hard .as{animation:throb .7s infinite alternate}@keyframes throb{to{box-shadow:0 0 0 2px #120806,0 0 0 6px rgba(214,66,48,.6)}}
 .dir{position:absolute;left:1.25em;top:1.25em;width:0;height:0}.dir::before{content:"";position:absolute;left:1.42em;top:-.5em;border:.5em solid transparent;border-left:.72em solid #c4493b;border-right:0}
 .goldfloat{display:none;margin:-.7em 0 0 -1em;color:var(--candle);font-size:1.1em;text-shadow:0 1px 2px #000,0 0 4px #000}.goldfloat.on{display:block}
 /* toasts, banner, tooltip */
@@ -36140,17 +36140,68 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
       return o;
     });
     const last = /* @__PURE__ */ new Map(), soak = /* @__PURE__ */ new Map();
+    const PLATES = ".clock,.under>*,.tr,.rstack>:not(.slot),.slot>*,.map,.plate.realm,.plate.shelf";
+    let boxes = [], boxT = 0;
+    const taken = [];
+    function measure() {
+      boxes = [];
+      for (const e2 of root.querySelectorAll(PLATES)) {
+        const r = e2.getBoundingClientRect();
+        if (r.width > 20 && r.height > 8 && r.height < H8() * 0.7 && getComputedStyle(e2).visibility !== "hidden") boxes.push([r.left - 6, r.top - 6, r.right + 6, r.bottom + 6]);
+      }
+      for (const a of alarms) if (a.target) {
+        a.w = a.el.offsetWidth;
+        a.em = a.ic.offsetWidth / 2.5;
+      }
+    }
+    const spot = { x: 0, y: 0, flip: false };
+    function clear(a, x, y) {
+      const em = a.em || 14, w2 = a.w || 120, up2 = em * 1.25, down = em * 1.35, X04 = 8, X1 = W9() - 8, Y0 = 60, Y1 = H8() - 120;
+      const flip = spot.flip = x - em * 1.4 + w2 > X1, lx = flip ? w2 - em * 1.1 : em * 1.4, rx = flip ? em * 1.1 : w2 - em * 1.4;
+      const free = (p2, q) => {
+        for (const L4 of [boxes, taken]) for (const b of L4) if (p2 - lx < b[2] && p2 + rx > b[0] && q - up2 < b[3] && q + down > b[1]) return false;
+        return true;
+      };
+      if (!free(x, y)) {
+        const xs = [x], ys = [y];
+        for (const L4 of [boxes, taken]) for (const b of L4) {
+          for (const p2 of [b[0] - rx - 1, b[2] + lx + 1]) if (p2 - lx >= X04 && p2 + rx <= X1) xs.push(p2);
+          for (const q of [b[1] - down - 1, b[3] + up2 + 1]) if (q - up2 >= Y0 && q + down <= Y1) ys.push(q);
+        }
+        let bx = x, by = y, bd = Infinity;
+        const test = (p2, q) => {
+          const d = (p2 - x) ** 2 + (q - y) ** 2;
+          if (d < bd && free(p2, q)) {
+            bd = d;
+            bx = p2;
+            by = q;
+          }
+        };
+        for (const p2 of xs) test(p2, y);
+        for (const q of ys) test(x, q);
+        if (bd === Infinity) for (const p2 of xs) for (const q of ys) test(p2, q);
+        x = bx;
+        y = by;
+      }
+      taken.push([x - lx - 4, y - up2 - 4, x + rx + 4, y + down + 4]);
+      spot.x = x;
+      spot.y = y;
+      spot.dx = flip ? em * 2.5 - w2 : 0;
+      return spot;
+    }
     function alarm(t, text2, hard) {
-      let a = alarms.find((q) => q.target === t) || alarms.find((q) => !q.target) || hard && alarms.reduce((m, q) => q.t < m.t ? q : m);
+      let a = alarms.find((q) => q.target === t) || alarms.find((q) => q.target && q.text === text2) || alarms.find((q) => !q.target) || hard && alarms.reduce((m, q) => q.t < m.t ? q : m);
       if (!a) return;
       if (a.target === t && a.hard && !hard) return;
       a.target = t;
+      a.text = text2;
       a.hard = hard;
       a.t = hard ? 9 : 5;
       txt(a.tx, text2);
       html(a.ic, icon(t.kind === "tower" ? t.type : t.kind));
       cls(a.el, "hard", hard);
       a.el.classList.add("on");
+      boxT = 0;
       a.el.setAttribute("aria-label", `${text2}. Look`);
     }
     const floats = Array.from({ length: FLOATS }, () => {
@@ -36281,6 +36332,11 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
             if (ok) place2(q.el, (v.x * 0.5 + 0.5) * W9(), (-v.y * 0.5 + 0.5) * H8());
           }
         }
+        taken.length = 0;
+        if (alarms.some((a) => a.target) && (boxT -= rdt) <= 0) {
+          boxT = 0.25;
+          measure();
+        }
         for (const a of alarms) {
           if (!a.target) continue;
           a.t -= rdt;
@@ -36300,9 +36356,10 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
             sx *= 1.6;
             sy *= 1.6;
           }
-          const X5 = (sx * 0.5 + 0.5) * W9(), Y3 = (-sy * 0.5 + 0.5) * H8(), x = Math.max(96, Math.min(W9() - 96, X5)), y = Math.max(112, Math.min(H8() - 176, Y3)), out = Math.abs(X5 - x) + Math.abs(Y3 - y) > 2;
+          const X5 = (sx * 0.5 + 0.5) * W9(), Y3 = (-sy * 0.5 + 0.5) * H8(), q = clear(a, Math.max(96, Math.min(W9() - 96, X5)), Math.max(112, Math.min(H8() - 176, Y3))), x = q.x, y = q.y, out = Math.abs(X5 - x) + Math.abs(Y3 - y) > 2;
           cls(a.el, "edge", out);
-          place2(a.el, x, y);
+          cls(a.el, "flip", q.flip);
+          place2(a.el, x + q.dx, y);
           const r = out ? Math.atan2(Y3 - y, X5 - x) : Math.PI / 2, s2 = `rotate(${(r * 57.2958).toFixed(0)}deg)`;
           if (a.dir._r !== s2) {
             a.dir._r = s2;

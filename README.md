@@ -2,8 +2,8 @@
 
 A 3D castle defence game that runs in the browser. You build by day and hold the walls by night.
 
-![The castle by day](docs/day.jpg)
-![Night six](docs/night.jpg)
+![Soldiers before the gate on the first day](docs/day.jpg)
+![Night twelve: the Orc Horde in a thunderstorm](docs/night.jpg)
 
 The whole game is one HTML file. The stone, trees, soldiers, water, fire and sound are all generated in code, so there are no model, texture or audio files to download. The only outside dependency is Three.js, which loads from a CDN.
 

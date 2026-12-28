@@ -1,0 +1,10 @@
+// Wall alarms: from many points of view no label may leave the screen, lie on a plate of the HUD or on another label.
+export default async ({ page, ev, ff, cam, shot, log }) => {
+  await ev(`game.ui.testVisible=true; game.state.startGame(); game.hero.reset(); game.army.spawnSquad('sword',6,{free:true}); game.waves.wave=11; game.waves.startNextWave()`); await ff(4); await ev(`game.events.trigger('storm',{force:true,quiet:false}); return 1`); await ff(1); let bad = [], seen = 0;
+  for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283, r = i % 2 ? 60 : 95; await cam([Math.sin(a) * r, i % 3 ? 34 : 16, Math.cos(a) * r + 20, i % 4 * 8 - 12, 6, 20]);
+    const r1 = await ev(`for(const w of [${i % 8},${(i + 3) % 8},${(i + 5) % 8}]){ const W=game.world.walls[w]; game.bus.emit(game.EV.DAMAGE,{target:W,amount:W.maxHp*.05}); } game.realTime+=20; for(let k=0;k<3;k++) game.ui.update(.12,.12);
+      const vis=(e)=>{ const s=getComputedStyle(e); return s.display!=='none'&&s.visibility!=='hidden'; }, R=(e)=>{ const b=e.getBoundingClientRect(); return [b.left,b.top,b.right,b.bottom]; }, hit=(p,q)=>p[0]<q[2]-1&&p[2]>q[0]+1&&p[1]<q[3]-1&&p[3]>q[1]+1;
+      const A=[...document.querySelectorAll('.alarm.on')].map(e=>({n:e.querySelector('b').textContent,r:R(e)})), P=[...document.querySelectorAll('.clock,.under>*,.tr,.rstack>:not(.slot),.slot>*,.map,.plate.realm,.plate.shelf')].filter(vis).map(e=>({n:e.className,r:R(e)})).filter(p=>p.r[2]-p.r[0]>20&&p.r[3]-p.r[1]>8&&p.r[3]-p.r[1]<innerHeight*.7), bad=[];
+      A.forEach((a,i)=>{ if(a.r[0]<0||a.r[2]>innerWidth||a.r[1]<0||a.r[3]>innerHeight) bad.push(a.n+' off screen '+a.r.map(Math.round)); for(const p of P) if(hit(a.r,p.r)) bad.push(a.n+' on '+p.n); for(let j=0;j<i;j++) if(hit(a.r,A[j].r)) bad.push(a.n+' on '+A[j].n); }); return {n:A.length,bad}`); seen += r1.n; bad.push(...r1.bad.map((b) => `view ${i}: ${b}`)); if (i === 3 || i === 10) await shot(`shots/exp/alarms_${i}.png`); }
+  log(`${bad.length || !seen ? 'FAIL' : 'PASS'} alarm labels keep clear — ${seen} labels in 16 views; ${bad.slice(0, 8).join(' | ')}`);
+};

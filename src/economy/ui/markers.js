@@ -21,9 +21,22 @@ export function createMarkers(game, root, ui) {
   // ---- alarms
   const alarms = Array.from({ length: ALARMS }, () => { const o = { target: null, t: 0, hard: false }; o.el = button('alarm', 'Look at the wall under attack', '<i class="dir"></i><span class="as"></span><b></b>', () => { if (o.target) { ui.focus(o.target.position, 60); game.build.select(o.target); o.t = Math.min(o.t, 1); } }); o.dir = o.el.querySelector('.dir'); o.ic = o.el.querySelector('.as'); o.tx = o.el.querySelector('b'); layer.append(o.el); return o; });
   const last = new Map(), soak = new Map();
+  // Alarms never lie on a plate of the HUD nor on each other: the boxes of all plates are measured four times a second, and only while an alarm is up.
+  const PLATES = '.clock,.under>*,.tr,.rstack>:not(.slot),.slot>*,.map,.plate.realm,.plate.shelf'; let boxes = [], boxT = 0; const taken = [];
+  function measure() { boxes = []; for (const e of root.querySelectorAll(PLATES)) { const r = e.getBoundingClientRect(); if (r.width > 20 && r.height > 8 && r.height < H() * 0.7 && getComputedStyle(e).visibility !== 'hidden') boxes.push([r.left - 6, r.top - 6, r.right + 6, r.bottom + 6]); } for (const a of alarms) if (a.target) { a.w = a.el.offsetWidth; a.em = a.ic.offsetWidth / 2.5; } }
+  const spot = { x: 0, y: 0, flip: false };
+  function clear(a, x, y) {
+    const em = a.em || 14, w = a.w || 120, up = em * 1.25, down = em * 1.35, X0 = 8, X1 = W() - 8, Y0 = 60, Y1 = H() - 120; const flip = (spot.flip = x - em * 1.4 + w > X1), lx = flip ? w - em * 1.1 : em * 1.4, rx = flip ? em * 1.1 : w - em * 1.4;
+    const free = (p, q) => { for (const L of [boxes, taken]) for (const b of L) if (p - lx < b[2] && p + rx > b[0] && q - up < b[3] && q + down > b[1]) return false; return true; };
+    if (!free(x, y)) {                                                                    // the nearest free spot: straight up, down or aside first, then any corner between plates
+      const xs = [x], ys = [y]; for (const L of [boxes, taken]) for (const b of L) { for (const p of [b[0] - rx - 1, b[2] + lx + 1]) if (p - lx >= X0 && p + rx <= X1) xs.push(p); for (const q of [b[1] - down - 1, b[3] + up + 1]) if (q - up >= Y0 && q + down <= Y1) ys.push(q); }
+      let bx = x, by = y, bd = Infinity; const test = (p, q) => { const d = (p - x) ** 2 + (q - y) ** 2; if (d < bd && free(p, q)) { bd = d; bx = p; by = q; } }; for (const p of xs) test(p, y); for (const q of ys) test(x, q); if (bd === Infinity) for (const p of xs) for (const q of ys) test(p, q); x = bx; y = by;
+    }
+    taken.push([x - lx - 4, y - up - 4, x + rx + 4, y + down + 4]); spot.x = x; spot.y = y; spot.dx = flip ? em * 2.5 - w : 0; return spot;
+  }
   function alarm(t, text, hard) {
-    let a = alarms.find((q) => q.target === t) || alarms.find((q) => !q.target) || (hard && alarms.reduce((m, q) => (q.t < m.t ? q : m))); if (!a) return; if (a.target === t && a.hard && !hard) return;
-    a.target = t; a.hard = hard; a.t = hard ? 9 : 5; txt(a.tx, text); html(a.ic, icon(t.kind === 'tower' ? t.type : t.kind)); cls(a.el, 'hard', hard); a.el.classList.add('on'); a.el.setAttribute('aria-label', `${text}. Look`);
+    let a = alarms.find((q) => q.target === t) || alarms.find((q) => q.target && q.text === text) || alarms.find((q) => !q.target) || (hard && alarms.reduce((m, q) => (q.t < m.t ? q : m))); if (!a) return; if (a.target === t && a.hard && !hard) return;
+    a.target = t; a.text = text; a.hard = hard; a.t = hard ? 9 : 5; txt(a.tx, text); html(a.ic, icon(t.kind === 'tower' ? t.type : t.kind)); cls(a.el, 'hard', hard); a.el.classList.add('on'); boxT = 0; a.el.setAttribute('aria-label', `${text}. Look`);
   }
   // ---- gold floats
   const floats = Array.from({ length: FLOATS }, () => { const el = h('div', { class: 'goldfloat' }); layer.append(el); return { el, t: 0, p: new THREE.Vector3() }; }); let fi = 0, fgap = 0, laneT = 0;
@@ -50,10 +63,11 @@ export function createMarkers(game, root, ui) {
           const ok = q.i >= 0 && project(M[q.i]); cls(q.el, 'off', !ok); if (ok) place(q.el, (v.x * 0.5 + 0.5) * W(), (-v.y * 0.5 + 0.5) * H());
         }
       }
+      taken.length = 0; if (alarms.some((a) => a.target) && (boxT -= rdt) <= 0) { boxT = 0.25; measure(); }
       for (const a of alarms) {
         if (!a.target) continue; a.t -= rdt; if (a.t <= 0 || !game.state.playing) { a.target = null; a.el.classList.remove('on'); continue; }
-        const front = project(a.target.position, 9); let sx = v.x, sy = v.y; if (!front) { sx = -sx; sy = -sy; const m = Math.max(Math.abs(sx), Math.abs(sy), 1e-3); sx /= m; sy /= m; sx *= 1.6; sy *= 1.6; } const X = (sx * 0.5 + 0.5) * W(), Y = (-sy * 0.5 + 0.5) * H(), x = Math.max(96, Math.min(W() - 96, X)), y = Math.max(112, Math.min(H() - 176, Y)), out = Math.abs(X - x) + Math.abs(Y - y) > 2;
-        cls(a.el, 'edge', out); place(a.el, x, y); const r = out ? Math.atan2(Y - y, X - x) : Math.PI / 2, s = `rotate(${(r * 57.2958).toFixed(0)}deg)`; if (a.dir._r !== s) { a.dir._r = s; a.dir.style.transform = s; }
+        const front = project(a.target.position, 9); let sx = v.x, sy = v.y; if (!front) { sx = -sx; sy = -sy; const m = Math.max(Math.abs(sx), Math.abs(sy), 1e-3); sx /= m; sy /= m; sx *= 1.6; sy *= 1.6; } const X = (sx * 0.5 + 0.5) * W(), Y = (-sy * 0.5 + 0.5) * H(), q = clear(a, Math.max(96, Math.min(W() - 96, X)), Math.max(112, Math.min(H() - 176, Y))), x = q.x, y = q.y, out = Math.abs(X - x) + Math.abs(Y - y) > 2;
+        cls(a.el, 'edge', out); cls(a.el, 'flip', q.flip); place(a.el, x + q.dx, y); const r = out ? Math.atan2(Y - y, X - x) : Math.PI / 2, s = `rotate(${(r * 57.2958).toFixed(0)}deg)`; if (a.dir._r !== s) { a.dir._r = s; a.dir.style.transform = s; }
       }
       for (const f of floats) { if (f.t <= 0) continue; f.t -= rdt; if (f.t <= 0) { f.el.classList.remove('on'); continue; } f.p.y += rdt * 2.4; if (project(f.p)) { place(f.el, (v.x * 0.5 + 0.5) * W(), (-v.y * 0.5 + 0.5) * H()); f.el.style.opacity = Math.min(1, f.t * 2).toFixed(2); } }
     },
