@@ -29,7 +29,7 @@ export const ORDER = ['sword', 'spear', 'archer', 'crossbow', 'knight', 'enginee
 // ---- formations: how a squad stands, and what that is worth ------------------------------------------------------------
 //   leash = how far a man may leave his place to fight      speed = marching pace       front / shot / rear = damage taken from the front in melee, from missiles, from behind
 export const FORMATIONS = {
-  line: { id: 'line', name: 'Loose order', icon: 'aLine', leash: 9, speed: 1, front: 1, shot: 1, rear: 1.2, dealt: 1, rate: 1, gapX: 1.65, gapZ: 1.85, ranks: 2, note: 'Two open ranks. Every man picks his own fight.', num: 'Men leave their place up to 9 m. Hits in the back hurt 20% more.' },
+  line: { id: 'line', name: 'Loose order', icon: 'aLine', leash: 9, speed: 1, front: 1.12, shot: 1, rear: 1.2, dealt: 1, rate: 1, gapX: 1.65, gapZ: 1.85, ranks: 2, note: 'Two open ranks. Every man picks his own fight.', num: 'Men leave their place up to 9 m. In place they take 12% more in melee, 20% more from behind.' },
   archerline: { id: 'archerline', name: 'Archer line', icon: 'aVolley', leash: 0.6, speed: 0.9, front: 1.15, shot: 1, rear: 1.2, dealt: 1, rate: 1.16, spread: 0.7, gapX: 1.3, gapZ: 1.5, ranks: 1, stagger: true, note: 'One long rank, everybody with a clear view.', num: 'Shoots 16% faster and 30% straighter. Takes 15% more in melee.' },
   shieldwall: { id: 'shieldwall', name: 'Shield wall', icon: 'aWall', leash: 1.1, speed: 0.6, front: 0.6, shot: 0.45, rear: 1.3, dealt: 0.92, rate: 1, gapX: 0.98, gapZ: 1.2, ranks: 2, wall: true, note: 'Shield to shield. Slow, but arrows and blades break on it.', num: 'From the front 40% less melee and 55% less missile damage. From behind 30% more. Marches at 60%.' },
   spearwall: { id: 'spearwall', name: 'Spear wall', icon: 'aSpears', leash: 0.8, speed: 0.6, front: 0.82, shot: 1.2, rear: 1.3, dealt: 1, rate: 1.05, gapX: 1.05, gapZ: 1.25, ranks: 2, brace: true, note: 'A hedge of points for brutes, riders and beasts to run into.', num: 'The first foe to run in is impaled for 180%. 60% more against big foes. Missiles hurt 20% more.' },
@@ -40,7 +40,7 @@ export const FORM_ORDER = ['line', 'archerline', 'shieldwall', 'spearwall', 'cir
 
 // ---- ranks ---------------------------------------------------------------------------------------------------------------
 export const RANKS = ['Recruits', 'Trained', 'Seasoned', 'Veterans', 'Champions'], XP = [0, 45, 130, 270, 480];
-const RANK = { hp: 0.08, dmg: 0.07, rate: 0.025, armor: 0.012 };
+export const RANK = { hp: 0.08, dmg: 0.07, rate: 0.025, armor: 0.012 };
 export const rankOf = (xp) => { let l = 1; while (l < XP.length && xp >= XP[l]) l++; return l; };
 
 // ---- gear: two tracks per class, three steps each, for every squad of the class and all who join later -------------------

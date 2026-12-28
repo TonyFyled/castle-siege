@@ -9,7 +9,7 @@ import { DEEDS } from '../deedbook.js';
 // and the reckoning under the chronicle when a siege is over.
 // ============================================================================
 export function createTidings(game, P, save, ui, go) {
-  const { h, button } = ui.dom, K = P.kingdom, side = h('div', { class: 'progress-cards', role: 'status' }), medals = new Map(), shown = h('div', { class: 'progress-cards inpage', role: 'status' }), found = []; let purse = null, wait = 0, calm = 0;
+  const { h, button } = ui.dom, K = P.kingdom, side = h('div', { class: 'progress-cards', role: 'status' }), medals = new Map(), shown = h('div', { class: 'progress-cards inpage', role: 'status' }), found = []; let purse = null, wait = 0, calm = 0, closing = null;
   const hex = (n) => '#' + n.toString(16).padStart(6, '0');
   function card(cl, icon, title, line, extra, life = 6500) {
     const host = ui.page || !game.state.playing ? shown : side, c = h('div', { class: 'pg-card ' + cl }, h('i', { html: ui.icon(icon) }), h('div', null, h('b', null, title), line ? h('p', null, line) : null, extra || null)); host.append(c); while (host.childElementCount > 3) host.firstChild.remove();
@@ -26,15 +26,17 @@ export function createTidings(game, P, save, ui, go) {
       else if (kind === 'item') { if (!game.state.running && ui.page) return; const it = d.item; card(`item r${it.r}`, it.icon, it.name, `${RARITY[it.r]} ${SLOT_NAME[it.slot].toLowerCase()}. ${d.why}.`, null, 7000 + it.r * 900); if (it.r >= 3) game.audio?.play('relicSet', null, { volume: 0.5, pitch: 1.2 }); else game.audio?.play('coin', null, { volume: 0.5 }); ui.lesson('progress-item', 'Something was lying on the field. The armoury holds it: press I.', () => document.querySelector('.d-armoury'), { when: () => game.state.building }); }
       else if (kind === 'relic') { found.push(d.relic.id); const c = card('relic', d.relic.icon, d.relic.name, `A relic. ${d.why}.`, null, 9000); c.style.setProperty('--g', hex(d.relic.look.glow)); game.audio?.play('relicSet', null, { volume: 0.9 }); if (game.state.playing) ui.banner(d.relic.name, 'A relic is yours'); }
       else if (kind === 'open') { card('deed', d.icon || 'quill', d.name, 'Sealed, and yours.'); game.audio?.play('sealPress', null, { volume: 0.8 }); }
-      else if (kind === 'ended') { fill(d.run, d.reason); if (d.reason !== 'defeat' && (d.run.renown > 0 || d.run.nights)) { purse = null; card('pg-coin', 'renown', `The siege is written down: +${num(d.run.renown)} renown`, `${plural(d.run.nights, 'night')} survived.${d.run.items.length ? ` ${plural(d.run.items.length, 'piece')} found.` : ''}`, null, 8000); } else purse = null; }
+      else if (kind === 'ended') { fill(d.run, d.reason); purse = null; medals.clear(); if (d.reason !== 'defeat' && (d.run.renown > 0 || d.run.nights)) closing = d.run; }
     },
     update(dt) {
+      // a siege that was left is told once the new page (title or next siege) stands
+      if (closing) { const r = closing; closing = null; card('pg-coin', 'renown', `The siege is written down: +${num(r.renown)} renown`, `${plural(r.nights, 'night')} survived.${r.items.length ? ` ${plural(r.items.length, 'piece')} found.` : ''}`, null, 8000); }
       if (wait > 0 && (wait -= dt) <= 0) { if (purse) tellPurse(); }
       // a relic is unveiled by day, when nothing else asks for attention
       if (found.length && game.state.phase === 'day' && !ui.page && !game.cameraCtl?.intro && !game.hero?.controlling && (!game.manual || T.ceremony)) { if ((calm += dt) > 1.6) { calm = 0; unveil(found.shift()); } } else calm = 0;
     },
     ceremony: false, unveil, recap: null, goal,
-    reset() { side.replaceChildren(); purse = null; medals.clear(); wait = 0; found.length = 0; },
+    reset() { side.replaceChildren(); shown.replaceChildren(); purse = null; medals.clear(); wait = 0; found.length = 0; },
   };
   // ================================================================ a relic is unveiled
   const stage = h('div', { class: 'progress-unveil' }), page = h('div', { class: 'veil progress-deep' }, stage);

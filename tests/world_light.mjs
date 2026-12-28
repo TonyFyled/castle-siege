@@ -1,10 +1,12 @@
-// Night light: the default camera, soldiers and raiders on the field, once under a clear sky and once under every weather and dark event. The pictures are measured
+// Night light: the default camera (and the open field alone) without the interface, soldiers and raiders on the field, once under a clear sky and once under every weather and dark event. The pictures are measured
 // afterwards (mean and median of the lower two thirds, share of the clear night):   python3 tests/world_light.py
 //   IDS=rain,storm node tools/run.mjs --own events,world --size 960x540 --quality medium --script tests/world_light.mjs
-export default async ({ ev, ff, shot }) => {
+export default async ({ ev, ff, cam, shot }) => {
   const ids = (process.env.IDS || 'rain,storm,fog,blizzard,bloodmoon,arcanestorm,eclipse').split(',');
   await ev(`game.state.startGame(); game.army.spawnSquad('spear',6,{free:true,pos:{x:3,z:62}}); game.army.spawnSquad('sword',6,{free:true,pos:{x:9,z:70}}); game.waves.wave=4; game.state.set('night'); for(let i=0;i<18;i++){const u=game.enemies.spawn('infantry',{x:-22+(i%6)*2.2,z:78+((i/6)|0)*2.4},{lane:'center'});} return 1`); await ff(9);
   const still = () => ev(`for(const u of game.enemies.getActiveEnemies()){u.hp=u.maxHp;game.enemies.applyStatus(u,'stun',{duration:60})} const c=game.cameraCtl; return [game.camera.position.x,game.camera.position.y,game.camera.position.z].map(Math.round)`);
-  console.log('camera', JSON.stringify(await still())); await ff(0.5); if (!process.env.SKIP) await shot('shots/events/l_clear.png');
-  for (const id of ids) { await ev(`game.events.trigger('${id}',{force:true,quiet:true}); const e=game.events.get('${id}'); if(e.data){e.data.next=999;e.data.flick=999} return 1`); await still(); await ff(4); await shot(`shots/events/l_${id}.png`); await ev(`game.events.end('${id}'); game.world.env.weather.reset(); game.post.mood('event:${id}',null,.01); game.world.env.target=1; game.world.env.night=1; return 1`); await ff(1); }
+  console.log('camera', JSON.stringify(await still())); await ff(0.5); const home = await ev(`const c=game.camera,v=c.getWorldDirection(c.position.clone());return [c.position.x,c.position.y,c.position.z,c.position.x+v.x*90,c.position.y+v.y*90,c.position.z+v.z*90]`), field = [6, 52, 128, -4, 0, 74], camp = [4, 44, 30, -4, 0, 84]; await ev(`game.ui.slot('events').closest('.cs').style.display='none';return 1`);
+  const both = async (n) => { await cam(home); await shot(`shots/events/l_${n}.png`); await cam(field); await shot(`shots/events/lf_${n}.png`); await cam(camp); await shot(`shots/events/lc_${n}.png`); }; if (!process.env.SKIP) await both('clear');
+  // measured at the peak: soaked ground, full puddles, lying snow
+  for (const id of ids) { await ev(`game.events.trigger('${id}',{force:true,quiet:true}); const e=game.events.get('${id}'); if(e.data){e.data.next=999;e.data.flick=999} return 1`); await still(); await ff(3); await ev(`const N=game.world.env.weather.now; N.wet=N.rain; N.pools=N.rain; N.cover=N.snow; return 1`); await ff(1); await both(id); await ev(`game.events.end('${id}'); game.world.env.weather.reset(); game.post.mood('event:${id}',null,.01); game.world.env.target=1; game.world.env.night=1; return 1`); await ff(1); }
 };

@@ -60,6 +60,8 @@ export class Paths {
     return 'ground';
   }
   _stairQ(st, x, z) { const l = toLocal(st.d, { x, z }), q = (l.x - st.foot) * st.dir; return Math.abs(l.z - st.z) < STAIR.w / 2 + 0.25 && q > -0.05 && q < STAIR.run + STAIR.land + 0.2 ? q : -1; }
+  // on a flight or just about to step on or off it (a body's width before the foot and after the landing): the stair's own masonry must not push him back
+  _onFlight(st, x, z, y) { const l = toLocal(st.d, { x, z }), q = (l.x - st.foot) * st.dir; return Math.abs(l.z - st.z) < STAIR.w / 2 + (q > STAIR.run - 0.4 ? 0.65 : 0.25) && q > -0.6 && q < STAIR.run + STAIR.land + 0.6 && Math.abs(PLATEAU_Y + WALL.height * clamp(q / STAIR.run) - y) < 1.2; }
   surfaceAt(x, z, y = -1e9) {
     const g = this.game.world.heightAt(x, z); if (y < PLATEAU_Y - 0.6) return g; const t = y > PLATEAU_Y + 10.4 ? this.towerAt(x, z) : null; if (t) return t.y;
     for (const st of this.stairs) { const q = this._stairQ(st, x, z); if (q >= 0) { const h = PLATEAU_Y + WALL.height * clamp(q / STAIR.run); if (Math.abs(h - y) < 2.4) return h; } }
@@ -69,8 +71,13 @@ export class Paths {
   resolve(p, r = 0.5, y = p.y) {
     const lv = this.levelOf(p.x, y, p.z);
     if (lv[0] === 't') { const t = this.towers.find((q) => 'tower:' + q.id === lv), dx = p.x - t.x, dz = p.z - t.z, R = t.r - r * 0.4, d = Math.hypot(dx, dz); if (d <= R) return false; p.x = t.x + (dx / d) * R; p.z = t.z + (dz / d) * R; return true; }
-    if (lv[0] === 'w') { for (const st of this.stairs) if (this._stairQ(st, p.x, p.z) >= 0) return false; const d = this.segAt(p.x, p.z, 1.9) || nearestSeg(p.x, p.z), l = toLocal(d, p), z = clamp(l.z, IN, OUT), x = clamp(l.x, -d.length / 2 - (d.slot >= 0 ? 0.6 : 0), d.length / 2 + 0.6); if (Math.abs(z - l.z) < 1e-4 && Math.abs(x - l.x) < 1e-4) return false; const w = toWorld(d, x, z); p.x = w.x; p.z = w.z; return true; }
-    if (y > PLATEAU_Y - 0.3) for (const st of this.stairs) { const q = this._stairQ(st, p.x, p.z); if (q >= 0 && Math.abs(PLATEAU_Y + WALL.height * clamp(q / STAIR.run) - y) < 1.2) return false; }
+    if (lv[0] === 'w') {
+      for (const st of this.stairs) if (this._onFlight(st, p.x, p.z, y)) return false;
+      // near a corner two pieces of one wall share the ground: keep to the one that asks for the smaller step
+      const side = lv.slice(5); let best = null, bm = 1e9, bx = 0, bz = 0; for (const d of WALL_SEGMENTS) { if (curtain(d) !== side) continue; const l = toLocal(d, p), z = clamp(l.z, IN, OUT), x = clamp(l.x, -d.length / 2 - (d.slot >= 0 ? 0.6 : 0), d.length / 2 + 0.6), m = Math.hypot(z - l.z, x - l.x); if (m < 1e-4) return false; if (m < bm) { bm = m; best = d; bx = x; bz = z; } }
+      if (!best) return false; const w = toWorld(best, bx, bz); p.x = w.x; p.z = w.z; return true;
+    }
+    if (y > PLATEAU_Y - 0.3) for (const st of this.stairs) if (this._onFlight(st, p.x, p.z, y)) return false;
     let hit = false; for (let pass = 0; pass < 2; pass++) { let any = false; for (const list of [this.shapes, this.dyn]) for (let i = 0; i < list.length; i++) if (push(list[i], p, r)) any = true; for (const s of this.structs) { if (!s.alive) continue; const dx = p.x - s.position.x, dz = p.z - s.position.z, R = s.radius * 0.86 + r, d2 = dx * dx + dz * dz; if (d2 < R * R) { const d = Math.sqrt(d2) || 1e-3; p.x = s.position.x + (dx / d) * R; p.z = s.position.z + (dz / d) * R; any = true; } } if (!any) break; hit = true; } return hit;
   }
   insideSolid(x, z, tol = 0.02) { for (const list of [this.shapes, this.dyn]) for (const s of list) if (inside(s, x, z, -tol)) return s; return null; }

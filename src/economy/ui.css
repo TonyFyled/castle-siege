@@ -71,7 +71,7 @@
 .s-army{position:absolute;left:12px;top:5.9em;width:21.5em}.s-over{position:absolute;inset:0;pointer-events:none;z-index:0}.s-over>*{pointer-events:none}
 .fac{display:flex;align-items:center;gap:.4em;margin-bottom:.35em!important;color:var(--fac,var(--rub))}.fac b{font-weight:400;font-variant-caps:small-caps;font-size:1.1em;letter-spacing:.03em}.fac .ic{width:1.5em;height:1.5em}
 /* scouting report and seal */
-.call{position:absolute;right:14px;bottom:12px;width:18.6em;display:none;justify-items:end;gap:.35em}.call.on{display:grid}.scout{position:relative;width:100%;padding:.85em 1.1em .95em 1.2em;pointer-events:auto}
+.call{position:absolute;right:14px;bottom:12px;width:18.6em;display:none;justify-items:end;gap:.35em}.call.on{display:grid}.crowded .scout{opacity:0;visibility:hidden}.scout{transition:opacity .3s;position:relative;width:100%;padding:.85em 1.1em .95em 1.2em;pointer-events:auto}
 .scout h3,.book h2,.chronicle h2{font-weight:400;font-size:1.42em;line-height:1.05}.cap{color:var(--rub);font-size:1.38em;line-height:.8;padding-right:.02em}
 .scout .sub{color:var(--rub);font-style:italic}.scout ul{margin:.42em 0 .45em;border-top:1px solid rgba(70,40,16,.45)}.scout li{display:grid;gap:.05em;padding:.24em 0 .22em;border-bottom:1px solid rgba(70,40,16,.28)}
 .ln{font-variant-caps:all-small-caps;letter-spacing:.05em;color:var(--ink2);line-height:1.1}.ty{display:flex;flex-wrap:wrap;gap:0 .7em}.ty span{display:inline-flex;align-items:center;gap:.2em}.ty .ic{width:1.42em;height:1.42em}.scout .hint{font-style:italic;line-height:1.24;font-size:.97em}.scout.dread h3{color:var(--rub)}

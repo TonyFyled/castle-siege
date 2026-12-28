@@ -1,0 +1,7 @@
+// The shared rule for stairs: a plain walker who follows the route up a stair and down again is never pushed back at the foot or the head.
+export default async ({ ev, ff, log }) => {
+  let bad = 0; const ok = (n, p, i = '') => { if (!p) bad++; log(`${p ? 'PASS' : 'FAIL'}  ${n}${i !== '' ? '  — ' + i : ''}`); };
+  await ev(`game.state.startGame()`); await ff(0.2);
+  const r = await ev(`const P=game.paths, out=[]; P.stairs.forEach((st,k)=>{ for (const up of [true,false]) { const foot=P._foot?P._foot(st):st.bottom, top=st.top; const g={x:foot.x,z:foot.z}; g.y=P.surfaceAt(g.x,g.z,0); const w={x:top.x,z:top.z,y:${0}+P.surfaceAt(top.x,top.z,99)}; w.y=P.surfaceAt(top.x,top.z,game.world.heightAt(top.x,top.z)+8.2); const a=up?g:w,b=up?w:g; const route=P.find({...a},{...b}); if(!route){ out.push([k,up,'no route']); continue; } const p={x:a.x,y:a.y,z:a.z}; let i=0,t=0,stuck=0,pushed=0; const L=route.pts; while(i<L.length&&t<40){ const q=L[i],dx=q.x-p.x,dz=q.z-p.z,d=Math.hypot(dx,dz); if(d<0.3){i++;continue;} const s=Math.min(d,3/60),ox=p.x,oz=p.z; p.x+=dx/d*s; p.z+=dz/d*s; const ax=p.x,az=p.z; P.resolve(p,0.35,p.y); if(Math.hypot(p.x-ax,p.z-az)>0.02) pushed++; if(Math.hypot(p.x-ox,p.z-oz)<0.01) stuck++; p.y=P.surfaceAt(p.x,p.z,p.y); t+=1/60; } out.push([k,up,i>=L.length?'ok':'stuck at '+i+'/'+L.length,+t.toFixed(1),pushed]); } }); return out`);
+  for (const x of r) ok(`Stair ${x[0]} ${x[1] ? 'up' : 'down'}`, x[2] === 'ok', JSON.stringify(x.slice(2))); log(bad ? `stairs: ${bad} FAILED` : 'stairs: all passed');
+};

@@ -16,7 +16,7 @@ const STORE = 'cs_prefs', DEFAULTS = { quality: null, master: 0.8, music: 0.6, s
 const BUILD_KEYS = { Digit1: 'archer', Digit2: 'cannon', Digit3: 'mage', Digit4: 'spikes', Digit5: 'repair', Numpad1: 'archer', Numpad2: 'cannon', Numpad3: 'mage', Numpad4: 'spikes', Numpad5: 'repair', Digit6: 'ballista', Digit7: 'beacon', Numpad6: 'ballista', Numpad7: 'beacon' };
 
 export function createUI(game) {
-  const { bus } = game; let root, hud, panel, markers, map, menus, coach, toasts, banner, bT, bS, fps, hint, bannerT = 0, userPause = false, tipT = 0, fpsT = 0, unlocked = false; const recent = new Map(), hot = new Map(), late = []; let left = null;
+  const { bus } = game; let root, hud, panel, markers, map, menus, coach, toasts, banner, bT, bS, fps, hint, bannerT = 0, userPause = false, tipT = 0, fpsT = 0, unlocked = false; const recent = new Map(), hot = new Map(), late = [], line = []; let left = null, stack, fitT = 0;
   const prefs = { ...DEFAULTS, ...load() }; prefs.quality = game.autoQuality ? 'auto' : game.quality.level;
   const ui = {
     // ======================================================================== for the other systems (call from postInit on; see docs/expansion/CONTRACTS.md §5)
@@ -51,14 +51,14 @@ export function createUI(game) {
     onLanes(on, wave) { markers.setLanes(on, wave); hud.refresh(); },
     toast(text, tone = 'info') {
       const now = performance.now(); if (now - (recent.get(text) || -1e9) < 1600) return; recent.set(text, now); if (recent.size > 40) recent.clear();
-      const el = h('div', { class: 'toast ' + tone, role: tone === 'danger' ? 'alert' : 'status' }, h('i', { html: icon(tone === 'gold' ? 'gold' : tone === 'danger' ? 'wall' : tone === 'warn' ? 'shield' : 'horn') }), h('span', null, text)); toasts.append(el); while (toasts.childElementCount > 4) toasts.firstChild.remove(); setTimeout(() => { el.classList.add('bye'); setTimeout(() => el.remove(), 400); }, 3000 + text.length * 32);
+      const el = h('div', { class: 'toast ' + tone, role: tone === 'danger' ? 'alert' : 'status' }, h('i', { html: icon(tone === 'gold' ? 'gold' : tone === 'danger' ? 'wall' : tone === 'warn' ? 'shield' : 'horn') }), h('span', null, text)); line.push({ el, life: 3000 + text.length * 32, urgent: tone === 'danger', at: now }); arrange();
     },
     banner(title, sub = '', tone = '') { txt(bT, title); txt(bS, sub); banner.className = 'banner ' + tone; void banner.offsetWidth; banner.classList.add('on'); bannerT = 3.6; },
     postInit() {
       const host = document.getElementById('ui'); if (!document.getElementById('cs-style')) document.head.append(h('style', { id: 'cs-style' }, css));
       host.replaceChildren(); root = h('div', { class: 'cs', html: DEFS }); host.append(root); bakeTextures(root); setClickSound(() => game.audio?.play('uiClick', null, { volume: 0.6 }));
       markers = createMarkers(game, root, ui); hud = createHud(game, root, ui); map = createMinimap(game, root, ui); panel = createPanel(game, root, ui);
-      toasts = h('div', { class: 'toasts' }); const stack = h('div', { class: 'rstack' }, hud.slots.side, toasts); bT = h('b'); bS = h('span'); banner = h('div', { class: 'banner', role: 'status' }, bT, bS); fps = h('div', { class: 'fps' }); hint = h('div', { class: 'cinehint', html: '<kbd>Space</kbd> Return to command' });
+      toasts = h('div', { class: 'toasts' }); stack = h('div', { class: 'rstack' }, hud.slots.side, toasts); bT = h('b'); bS = h('span'); banner = h('div', { class: 'banner', role: 'status' }, bT, bS); fps = h('div', { class: 'fps' }); hint = h('div', { class: 'cinehint', html: '<kbd>Space</kbd> Return to command' });
       root.append(fps, stack, banner, hint); coach = createCoach(game, root, ui, hud); menus = createMenus(game, root, ui); installTooltip(root);
       root.addEventListener('pointerover', (e) => { const b = e.target.closest && e.target.closest('button'); if (b && !b.contains(e.relatedTarget)) game.audio?.play('uiHover', null, { volume: 0.25 }); });
       root.addEventListener('contextmenu', (e) => e.preventDefault()); root.addEventListener('dragstart', (e) => e.preventDefault());
@@ -70,12 +70,23 @@ export function createUI(game) {
       if (game.manual) { const f = game.debug.frame; game.debug.frame = () => { const free = !!(game.cameraCtl && game.cameraCtl.free) && !ui.testVisible; root.style.visibility = free ? 'hidden' : ''; f(); }; }
     },
     update(_, rdt) {
-      if (!root) return; if (rdt > 0 && !ui._applied) { ui._applied = true; ui.applyAudio(); ui.applyShake(); }
+      if (!root) return; if ((fitT -= rdt) <= 0) { fitT = 0.2; arrange(); } if (rdt > 0 && !ui._applied) { ui._applied = true; ui.applyAudio(); ui.applyShake(); }
       hud.update(rdt); markers.update(rdt); map.update(rdt); panel.update(rdt); coach.update(rdt); if (bannerT > 0 && (bannerT -= rdt) <= 0) banner.classList.remove('on'); if ((tipT -= rdt) <= 0) { tipT = 0.4; refreshTip(); }
       if (prefs.fps && (fpsT -= rdt) <= 0) { fpsT = 0.5; txt(fps, `${Math.round(1000 / Math.max(1, game.frameMs))} fps`); }
     },
-    reset() { if (!root) return; userPause = false; menus.close(); hud.reset(); panel.reset(); markers.reset(); coach.reset(); toasts.replaceChildren(); banner.classList.remove('on'); bannerT = 0; recent.clear(); left = null; cls(root, 'heromode', false); hideTip(); },
+    reset() { if (!root) return; userPause = false; menus.close(); hud.reset(); panel.reset(); markers.reset(); coach.reset(); toasts.replaceChildren(); line.length = 0; cls(root, 'crowded', false); banner.classList.remove('on'); bannerT = 0; recent.clear(); left = null; cls(root, 'heromode', false); hideTip(); },
   };
+  // The right-hand column holds notices, short messages and the forecast. Messages wait until there is room above the forecast (urgent ones never wait);
+  // if the notices alone need its place, the forecast steps aside until they are gone.
+  function arrange() {
+    if (!stack) return; const call = hud.muster, floor = call.classList.contains('on') ? hud.scout.getBoundingClientRect().top - 6 : innerHeight - 90, side = hud.slots.side.getBoundingClientRect();
+    cls(root, 'crowded', side.height > 1 && side.bottom > floor); const limit = root.classList.contains('crowded') ? hud.sealB.getBoundingClientRect().top - 6 : floor, now = performance.now();
+    while (line.length) {
+      const m = line.find((l) => l.urgent) || line[0], room = limit - stack.getBoundingClientRect().bottom; if (!m.urgent && now - m.at > 9000) { line.splice(line.indexOf(m), 1); continue; }
+      if (toasts.childElementCount > 3 || (room < 34 && toasts.childElementCount)) { const old = m.urgent && [...toasts.children].find((c) => !c.classList.contains('danger')); if (!old) { if (m.urgent && toasts.childElementCount > 3) toasts.firstChild.remove(); else if (!m.urgent) return; } else old.remove(); } else if (room < 34 && !m.urgent) return;
+      line.splice(line.indexOf(m), 1); toasts.append(m.el); setTimeout(() => { m.el.classList.add('bye'); setTimeout(() => m.el.remove(), 400); }, m.life);
+    }
+  }
   function unlock() { if (!unlocked) { unlocked = true; game.audio?.unlock?.(); } }
   function syncPause() { if (game.state.playing) game.setPaused(userPause || !!menus.active); else if (game.paused) game.setPaused(false); }
   function setPhase(p) { root.dataset.phase = p; }

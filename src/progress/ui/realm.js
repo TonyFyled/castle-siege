@@ -25,7 +25,7 @@ export function defineSounds(audio) {
 
 export function createRealm(game, P, save, K, powers, heraldry) {
   const { ui, bus } = game, { h, button, txt, cls } = ui.dom; for (const k in ENGRAVINGS) ui.addIcon(k, ENGRAVINGS[k]); ui.css('progress', css);
-  let tab = 'tree', arm = 'equip', shown = -1, hold = false; const purses = [], live = new Set(), whispers = [];
+  let tab = 'tree', arm = 'equip', shown = -1, hold = false, kept = save.state; const purses = [], live = new Set(), whispers = [];
   const whisper = (t, bad = true) => { for (const w of whispers) { txt(w, t); w.classList.remove('say'); void w.offsetWidth; w.classList.add('say'); cls(w, 'bad', bad); } };
   // one way for every button: do it, or say why not
   const act = (r, then) => { if (!r.ok) { game.audio?.play('uiDeny', null, { volume: 0.7 }); whisper(r.reason); return; } then?.(r); whisper(r.takes === 'dawn' ? 'It takes hold at dawn.' : '', false); refresh(); };
@@ -84,7 +84,7 @@ export function createRealm(game, P, save, K, powers, heraldry) {
     get tab() { return tab; },
     listen() { bus.on(EV.PROGRESS, () => { hold = true; }); bus.on(EV.RENOWN, () => { hold = true; }); bus.on(EV.DAY, ({ day }) => { if (day === 2) ui.lesson('progress-renown', 'The night is written down, and the realm has heard of it. Press K to spend renown on what will outlast these walls.', () => document.querySelector('.d-realm'), { when: () => P.research.affordable() > 0 }); }); ui.realm = R; title(); },
     // many changes may come in one step: pages are redrawn once per frame
-    update(dt, real) { talk.update(real); if (hold) { hold = false; refresh(); } if (shown !== P.renown && shown >= 0) { const d = P.renown - shown, s = Math.sign(d) * Math.max(1, Math.ceil(Math.abs(d) * Math.min(1, real * 7))); shown = Math.abs(s) >= Math.abs(d) ? P.renown : shown + s; count(); } },
+    update(dt, real) { talk.update(real); if (save.state !== kept) { kept = save.state; if (kept === 'full' && game.state.playing) ui.toast('The browser’s store is full. Your kingdom is no longer written down: see the Archive in the realm (K).', 'warn'); title(); } if (hold) { hold = false; refresh(); } if (shown !== P.renown && shown >= 0) { const d = P.renown - shown, s = Math.sign(d) * Math.max(1, Math.ceil(Math.abs(d) * Math.min(1, real * 7))); shown = Math.abs(s) >= Math.abs(d) ? P.renown : shown + s; count(); } },
     reset() { talk.reset(); }, heraldry,
   };
   return R;

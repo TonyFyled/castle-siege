@@ -91,7 +91,7 @@ export function createSave({ onChange, onAdopt }) {
   function join(mine, theirs) { const o = { ...theirs }; for (const k in mine) o[k] = isObj(mine[k]) && isObj(theirs[k]) ? join(mine[k], theirs[k]) : mine[k]; return o; }
   const rank = (q) => (q.level || 1) * 1e7 + (q.xp || 0);
   function adopt() {
-    const raw = get(KEY); if (raw === last || raw === null) return false; const o = parse(raw); if (!o) return false; last = raw;
+    const raw = get(KEY); if (raw === last || raw === null) return false; const o = parse(raw); if (!o) return false; last = raw; if ((int(o.v) ?? 0) > VERSION) put(DAMAGED, raw);      // written by a newer game in another tab: kept whole, aside
     const { data } = sound(lift(o)), same = data.id === D.id, heroes = same ? { ...data.heroes } : data.heroes;
     if (same) for (const id in D.heroes) if (!heroes[id] || rank(D.heroes[id]) >= rank(heroes[id])) heroes[id] = D.heroes[id];      // a hero never loses levels
     const h = structuredClone(heroes), b = structuredClone(same ? join(D.bags, data.bags) : data.bags); for (const k in data) if (k !== 'bags' && k !== 'heroes') D[k] = data[k]; fill(D.heroes, h); fill(D.bags, b); onAdopt?.(); return true;

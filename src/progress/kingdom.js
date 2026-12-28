@@ -163,7 +163,7 @@ export function createKingdom(game, save, notes) {
 
   // ================================================================ the siege, watched from outside
   const facId = (f) => { const id = typeof f === 'string' ? f : f?.id; return FACTIONS.includes(id) ? id : null; }, facName = (id) => game.factions?.byId?.(id)?.name || { iron: 'The Iron Legion', undead: 'The Undead', orc: 'The Orc Horde', infernal: 'The Infernal Legion' }[id];
-  function meet(id) { if (!id || D().factions[id]) return; save.commit((d) => { d.factions[id] = { nights: 0, bosses: 0, kills: 0 }; }); earn(FOUND_PAY, `First met: ${facName(id)}`, 'factions'); }
+  function meet(id) { if (!id || D().factions[id]) return; save.commit((d) => { d.factions[id] = { nights: 0, bosses: 0, kills: 0 }; }); if (game.waves.wave > 1) earn(FOUND_PAY, `First met: ${facName(id)}`, 'factions'); }   // whoever comes on the first night is no discovery
   const slain = new WeakSet();
   function bossDead({ enemy, faction }) {
     if (!run || !enemy || slain.has(enemy) || game.waves.isPurged?.(enemy)) return; slain.add(enemy); const w = Math.max(1, game.waves.wave), f = facId(faction) || facId(enemy.faction), first = run.bossWave !== w; run.bossWave = w; count('bosses');

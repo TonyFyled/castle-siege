@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GATE, PLATEAU_Y } from '@core/config.js';
+import { GATE, PLATEAU_Y, WALL_SEGMENTS } from '@core/config.js';
 import { angleLerp, clamp, nextId } from '@core/utils.js';
 import { DEF, RANKS, lookTier, rankOf, stats } from './classes.js';
 import { CLIPS } from './clips.js';
@@ -8,14 +8,19 @@ import { turn } from './formation.js';
 // SOLDIER — one man. His squad gives him a place (slot) and orders; he decides four times a second whom to fight and how to get there, and walks, fights, blocks,
 // falls and dies on his own. States: idle moving forming defending attacking blocking retreating following repairing dead
 // ============================================================================
-const { sin, cos, min, max, abs, sqrt, hypot } = Math, rnd = (a, b) => a + Math.random() * (b - a), _p = new THREE.Vector3(), _q = new THREE.Vector3(), foes = [], G = 17;
+const { sin, cos, min, max, abs, sqrt, hypot } = Math, rnd = (a, b) => a + Math.random() * (b - a), _p = new THREE.Vector3(), _q = new THREE.Vector3(), foes = [], _w = { x: 0, y: 0, z: 0, mode: 'stairs' }, G = 17;
+// keeps a man on the wall walk, across the joints between its segments
+function onWalk(p) {
+  let b = null, bo = 1e9, x = 0, z = 0; for (const d of WALL_SEGMENTS) { const dx = p.x - d.x, dz = p.z - d.z, c = cos(d.yaw), s = sin(d.yaw), lz = dx * s + dz * c; if (abs(lz) > 3) continue; const lx = dx * c - dz * s, o = max(0, abs(lx) - d.length / 2); if (o < bo) { bo = o; b = d; x = lx; z = lz; } }
+  if (!b || bo > 3) return; const cz = clamp(z, -1.15, 0.7), e = b.length / 2 + 0.6, cx = clamp(x, -e, e); if (cz === z && cx === x) return; const c = cos(b.yaw), s = sin(b.yaw); p.x = b.x + cx * c + cz * s; p.z = b.z - cx * s + cz * c;
+}
 const hitInfo = { type: 'slash', cls: undefined, point: _p, dir: null, pen: 0 };
 export class Soldier {
   constructor(army, cls, squad, xp = 0) {
     const d = DEF[cls]; Object.assign(this, { army, game: army.game, uid: nextId(), kind: d.ally ? 'ally' : 'soldier', type: cls, team: 'defender', def: d, name: d.name, squad, position: new THREE.Vector3(), velocity: new THREE.Vector3(), radius: d.radius, height: 2.2, mass: d.mass, threat: d.threat, mob: 0, alive: true, selected: false, untouchable: false });
     this.xp = xp; this.level = rankOf(xp); this.kills = 0; this.dealt = 0; this.hp = this.maxHp = 1; this.dmg = this.rate = this.range = this.reach = this.speed = this.run = this.armor = this.block = this.repair = 0; this.refresh(); this.hp = this.maxHp;
     this.yaw = 0; this.state = 'idle'; this.slot = null; this.lv = 'ground'; this.actor = null; this.tgt = null; this.work = null; this.goal = { x: 0, y: 0, z: 0 }; this.going = false; this.direct = true; this.route = null; this.asked = false; this.rv = 0; this.fast = false; this.px = this.pz = 0; this.think = Math.random() * 0.25; this.cool = Math.random(); this.clip = null; this.ct = 0; this.cd = 1; this.hitAt = 2; this.fx = null; this.load = 1;
-    this.stunT = this.frostT = this.burnT = this.burnD = this.burnN = this.snagT = this.windT = this.hideT = this.kiteT = this.holdT = this.sick = this.sickN = 0; this.frostK = this.snagK = 1; this.kx = this.kz = this.vy = 0; this.air = false; this.fallY = 0; this.hx = 0; this.hz = -1; this.hurtAt = -9; this.foughtAt = -99; this.stuck = 0; this.sx = this.sz = 0; this.mounted = false; this.life = Infinity; this.fadeIn = 0.7; this.rise = 0; this.seed = Math.random(); this.aim = 0; this.hoof = 0;
+    this.stunT = this.frostT = this.burnT = this.burnD = this.burnN = this.snagT = this.windT = this.hideT = this.kiteT = this.holdT = this.sick = this.sickN = 0; this.frostK = this.snagK = 1; this.kx = this.kz = this.vy = 0; this.air = false; this.fallY = 0; this.hx = 0; this.hz = -1; this.hurtAt = -9; this.foughtAt = -99; this.stuck = 0; this.sx = this.sz = 0; this.flight = null; this.mounted = false; this.life = Infinity; this.fadeIn = 0.7; this.rise = 0; this.seed = Math.random(); this.aim = 0; this.hoof = 0;
   }
   get rank() { return RANKS[this.level - 1]; }
   aimPoint(o) { return o.set(this.position.x, this.position.y + (this.mounted ? 1.9 : 1.35), this.position.z); }
@@ -115,8 +120,8 @@ export class Soldier {
     else if (!still && !busy && this.going) {
       const w = this.way(h); if (w) { const dx = w.x - p.x, dz = w.z - p.z, d = hypot(dx, dz); let v = (this.fast ? this.run : this.speed) * F.speed * this.pace2; if (this.lv !== 'ground' || w.mode === 'stairs') v = min(v, 3); if (!t && S.spread) v *= S.lag(this); if (this.snagT > 0) v *= this.snagK; if (this.frostT > 0) v *= this.frostK; if (this.sick > 0) v *= 0.75; if (this.windT > 0) v *= 0.8; const end = w === this.goal || !w.mode; v *= end ? min(1, 0.22 + d * (this.mounted ? 0.35 : 0.8)) : 1; if (d > 0.02) { vx = (dx / d) * v; vz = (dz / d) * v; } }
     }
-    const k = min(1, h * (this.mounted ? 4 : 9)), V = this.velocity; V.x += (vx - V.x) * k; V.z += (vz - V.z) * k; const sp = hypot(V.x, V.z), moving = sp > 0.05 || abs(this.kx) + abs(this.kz) > 0.05; let ox = this.px, oz = this.pz; const pl = hypot(ox, oz), dead = this.going || t ? 0 : 0.07; if (pl <= dead) ox = oz = 0; else { const m = min(0.05, pl * (this.going ? 0.22 : 0.14)) / pl; ox *= m; oz *= m; }
-    if (moving || ox || oz) { const x0 = p.x, z0 = p.z; p.x += (V.x + this.kx) * h + ox; p.z += (V.z + this.kz) * h + oz; g.paths.resolve(p, this.radius * 0.8, p.y); const f = max(0, 1 - h * 6); this.kx *= f; this.kz *= f; const y = this.floor(); if (p.y > y + 1.5) { this.air = true; this.fallY = p.y; this.vy = 0; this.kx = V.x; this.kz = V.z; } else p.y += (y - p.y) * min(1, h * 16); if (run) this.army.trample(this, S.charge); this.unstick(h, hypot(p.x - x0, p.z - z0), sp); }
+    const k = min(1, h * (this.mounted ? 4 : 9)), V = this.velocity; V.x += (vx - V.x) * k; V.z += (vz - V.z) * k; const sp = hypot(V.x, V.z), moving = sp > 0.05 || abs(this.kx) + abs(this.kz) > 0.05; let ox = this.px, oz = this.pz; const pl = hypot(ox, oz), dead = this.going || t ? 0 : 0.07; if (pl <= dead) ox = oz = 0; else { const m = min(0.05, pl * (this.going ? 0.22 : 0.14)) / pl; ox *= m; oz *= m; } if (!this.going || this.direct) this.flight = null; if (this.flight) { const f = this.flight, k = ox * f.x + oz * f.z; ox = f.x * k; oz = f.z * k; this.kx = this.kz = 0; }
+    if (moving || ox || oz) { const x0 = p.x, z0 = p.z; p.x += (V.x + this.kx) * h + ox; p.z += (V.z + this.kz) * h + oz; if (!this.flight) if (p.y > PLATEAU_Y + 8 && this.lv[0] === 'w') onWalk(p); else g.paths.resolve(p, this.radius * 0.8, p.y); const f = max(0, 1 - h * 6); this.kx *= f; this.kz *= f; const y = this.floor(); if (p.y > y + 1.5) { this.air = true; this.fallY = p.y; this.vy = 0; this.kx = V.x; this.kz = V.z; } else p.y += (y - p.y) * min(1, h * 16); if (run) this.army.trample(this, S.charge); this.unstick(h, hypot(p.x - x0, p.z - z0), sp); }
     // facing: the foe, the place in the line, or the way he walks
     if (want === null) { if (t && (this.def.ranged ? !this.going : td < this.reach + 2.4)) want = Math.atan2(tx, tz); else if (this.work && !this.going) want = Math.atan2(this.work.fx - p.x, this.work.fz - p.z); else if (sp > 0.45 && !((F.wall || F.brace) && this.slot && !this.fast && hypot(this.slot.x - p.x, this.slot.z - p.z) < 1.6)) want = Math.atan2(V.x, V.z); else if (this.slot && !this.going) want = this.slot.yaw; }
     if (want !== null && this.stunT <= 0) this.yaw = angleLerp(this.yaw, want, min(1, h * (this.mounted ? 3.6 : 8)));
@@ -131,8 +136,14 @@ export class Soldier {
   floor() { const p = this.position, y = this.game.paths.surfaceAt(p.x, p.z, p.y + 0.35); return y < PLATEAU_Y + 0.6 ? y + this.game.defense.groundLift(p.x, p.z) : y; }
   // the point to walk to right now
   way() {
-    const p = this.position, g = this.game; if (this.direct) return this.gate(this.goal); const r = this.route; if (!r) return null; const q = g.paths.next(r, p, 0.7); if (!q) { this.route = null; this.think = 0; return this.goal; }
-    if (q.mode === 'door') { this.hideT = max(0.6, q.time); this.untouchable = true; p.set(q.x, q.y, q.z); r.i++; this.velocity.set(0, 0, 0); return null; } return this.gate(q);
+    const p = this.position, g = this.game; if (this.direct) return this.gate(this.goal); const r = this.route; if (!r) return null; const up = this.stair(r, p); if (up) return up; const q = g.paths.next(r, p, r.pts[r.i + 1] && r.pts[r.i + 1].mode === 'stairs' ? 0.2 : 0.7); if (!q) { this.route = null; this.think = 0; return this.goal; }
+    const n1 = r.pts[r.i + 1], n2 = r.pts[r.i + 2]; if (q.mode === 'wall' && ((n1 && n1.mode === 'stairs') || (n2 && n2.mode === 'stairs'))) { const dx = q.x - p.x, dz = q.z - p.z, d = hypot(dx, dz) || 1, F = (this.dir ||= { x: 0, z: 0 }); F.x = dx / d; F.z = dz / d; this.flight = F; } if (q.mode === 'door') { this.hideT = max(0.6, q.time); this.untouchable = true; p.set(q.x, q.y, q.z); r.i++; this.velocity.set(0, 0, 0); return null; } return this.gate(q);
+  }
+  // a flight of stairs and its landing are barely two men wide: step onto it at the foot, keep to its middle, and start again at the foot if the crowd pushed him off the side
+  stair(r, p) {
+    this.flight = null; let a = r.pts[r.i], b = r.pts[r.i + 1]; const on = a && a.mode === 'stairs' && r.i > 0; if (on) { b = a; a = r.pts[r.i - 1]; } if (!b || b.mode !== 'stairs') return null; const lx = b.x - a.x, lz = b.z - a.z, l = hypot(lx, lz) || 1, ux = lx / l, uz = lz / l, q = (p.x - a.x) * ux + (p.z - a.z) * uz, off = abs((p.x - a.x) * uz - (p.z - a.z) * ux);
+    if (!on) { if (q < -1.1 || q > 1.2 || off > 0.5 || abs(p.y - a.y) > 1.6) return null; r.i++; } else if (q > l - 0.5) return null; else if (abs(p.y - a.y - (b.y - a.y) * clamp(q / l, 0, 1)) > 1.3) { r.i--; return a; }
+    const F = (this.dir ||= { x: 0, z: 0 }); F.x = ux; F.z = uz; this.flight = F; const k = clamp(q + 1.3, 0, l); _w.x = a.x + ux * k; _w.y = a.y; _w.z = a.z + uz * k; _w.mode = 'stairs'; return _w;
   }
   // the gate opens for friends; nobody walks through closed oak
   gate(q) { const p = this.position; if (abs(p.x) > 4.6 || p.z < 25 || p.z > 45) return q; const out = q.z > GATE.passageZ1 - 1.4, here = p.z > GATE.passageZ1 - 0.8; if (out === here) return q; const open = this.game.defense.passGate(); if (!open && abs(p.z - (GATE.passageZ1 - 0.8)) < 2.4) return null; return q; }

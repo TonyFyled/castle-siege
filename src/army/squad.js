@@ -59,7 +59,7 @@ export class Squad {
 
   // ---- mood ---------------------------------------------------------------------------------------------------------------
   feel(dt) {
-    const A = this.army, c = this.center(A.tmp), aura = this.game.auras.on(this.units[0], 'morale'), calm = this.game.time - this.sawFoe > 5, base = min(100, A.morale + aura), k = calm ? 0.14 : 0.035; this.mood += (base - this.mood) * min(1, dt * k * (calm ? 2 : 1)); const full = this.units.length / max(1, this.strength); if (!calm && full < 0.5) this.mood -= dt * 2.2 * (1 - full);
+    const A = this.army, c = this.center(A.tmp), aura = this.game.auras.on(this.units[0], 'morale'), calm = this.game.time - this.sawFoe > 5, base = min(100, A.morale + aura), k = calm ? 0.14 : 0.035; if (!this.broken || base > this.mood) this.mood += (base - this.mood) * min(1, dt * k * (calm ? 2 : 1)); const full = this.units.length / max(1, this.strength); if (!calm && full < 0.5) this.mood -= dt * 2.2 * (1 - full);
     if (!this.broken) { if (this.mood < 16 && !this.def.ally && this.units.length && !calm && this.order.type !== 'hold') { this.broken = true; this.brokenT = 0; this.kept = this.order; this.order = { type: 'retreat', goal: A.refuge(this) }; this.charge = null; this.place(); A.say(this, `${this.name} break and run!`, 'danger'); A.sound('warHorn', c, 0.25, 0.7); } return; }
     this.brokenT += dt; this.mood += dt * 4.5; if (this.brokenT > 7 && this.mood > 40) { this.broken = false; this.order = this.kept && this.kept.type !== 'retreat' && this.kept.type !== 'attack' ? this.kept : { type: 'defend', goal: A.home(this) }; this.kept = null; this.place(); A.say(this, `${this.name} have rallied.`, 'info'); }
   }
