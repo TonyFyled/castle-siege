@@ -108,6 +108,7 @@ export function createAudio(game, cameraCtl) {
   let synT = 0;
   const audio = {
     // audio.define('boneHorn', (k) => { const d = k.buf(2); …; return k.finish(d, 0.9); }, { gain, gap, variants, ref, reverb, pitch, loop })  — call it while your manager is created
+    sample: (name, v = 0) => make(name, v), takes: (name) => (D[name] ? D[name][2] : 1),   // for tests: one take of a sound as numbers
     define(name, fn, { gain = 0.6, gap = 0.1, variants = 1, ref = 30, reverb = 0.15, pitch = 0.04, loop = false } = {}) { define(name, fn, loop); custom.add(name); recipes.push([name, fn, loop]); D[name] = [gain, gap, variants, ref, reverb, pitch]; if (!audio.names.includes(name)) audio.names.push(name); for (let v = 0; v < variants; v++) queue.push([name, v]); },
     muted: false, volumes: { master: 0.9, music: 0.8, effects: 1, ambience: 0.9 }, names: Object.keys(D),
     play(name, pos, opts) {

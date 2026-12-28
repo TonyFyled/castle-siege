@@ -13675,11 +13675,12 @@ void main(){
       return finish3(out, 0.8, 50);
     }
     function crackles(d, { at: at5 = 0, dur, rate, g = 1, f: f3 = [1200, 5e3], decay = 4e-3, fall: fall2 = 0 }) {
+      const [lo4, hi] = Array.isArray(f3) ? f3 : [f3 * 0.6, f3 * 1.5];
       let t = at5;
       for (; ; ) {
         t += -Math.log(1 - R4() * 0.999) / (rate * (fall2 ? Math.exp(-(t - at5) * fall2) : 1) + 0.01);
         if (t >= at5 + dur) break;
-        burst(d, { at: t, dur: 0.05, type: "bp", f0: rr(f3[0], f3[1]), q: 2.2, decay: decay * rr(0.5, 2), a: 4e-4, g: g * Math.pow(R4(), 1.7) * (fall2 ? Math.exp(-(t - at5) * fall2 * 0.6) : 1) });
+        burst(d, { at: t, dur: 0.05, type: "bp", f0: rr(lo4, hi), q: 2.2, decay: decay * rr(0.5, 2), a: 4e-4, g: g * Math.pow(R4(), 1.7) * (fall2 ? Math.exp(-(t - at5) * fall2 * 0.6) : 1) });
       }
       return d;
     }
@@ -14412,9 +14413,14 @@ void main(){
       }
       return ch;
     }
+    function sound2(d) {
+      for (let i = 0; i < d.length; i++) if (!Number.isFinite(d[i])) return false;
+      return true;
+    }
     function make3(name, v4) {
       setSeed2(name.length * 131 + name.charCodeAt(0) * 17 + name.charCodeAt(name.length - 1) * 7 + v4 * 977);
-      return name.startsWith("pluck") ? pluck2(+name.slice(5), 3.4, { bright: 0.5, damp: 0.9965, pos: 0.23 }) : L4[name] ? L4[name]() : S2[name]();
+      const d = name.startsWith("pluck") ? pluck2(+name.slice(5), 3.4, { bright: 0.5, damp: 0.9965, pos: 0.23 }) : L4[name] ? L4[name]() : S2[name]();
+      return sound2(d) ? d : new Float32Array(480);
     }
     const kitOut = { SR: SR2, TAU: TAU18, buf, R: R4, rr, nz, filt, mix: mix6, burst, swell, tone: tone3, modes, voice, pluck: pluck2, crackles, stones, rumble, brass, sat: sat7, finish: finish3, finishLoop, loopify, padLoop, METAL, WOOD: WOOD3 };
     function define2(name, fn, loop) {
@@ -15094,6 +15100,9 @@ void main(){
     let synT = 0;
     const audio = {
       // audio.define('boneHorn', (k) => { const d = k.buf(2); …; return k.finish(d, 0.9); }, { gain, gap, variants, ref, reverb, pitch, loop })  — call it while your manager is created
+      sample: (name, v4 = 0) => make(name, v4),
+      takes: (name) => D[name] ? D[name][2] : 1,
+      // for tests: one take of a sound as numbers
       define(name, fn, { gain = 0.6, gap = 0.1, variants = 1, ref = 30, reverb = 0.15, pitch = 0.04, loop = false } = {}) {
         define(name, fn, loop);
         custom.add(name);
