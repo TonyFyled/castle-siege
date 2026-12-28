@@ -1,4 +1,4 @@
-import { LIMITS, waveBonus, heldBonus } from '@core/config.js';
+import { ENEMIES, LIMITS, waveBonus, heldBonus } from '@core/config.js';
 import { EV } from '@core/events.js';
 import { clamp } from '@core/utils.js';
 import { composeWave, digestWave } from './wavebook.js';
@@ -34,9 +34,9 @@ export function createWaves(game) {
     fixedUpdate(h) {
       if (!waves.active) return; t += h;
       const L = game.enemies.getActiveEnemies(); let room = LIMITS.enemies - SUMMON_RESERVE - L.length;
-      for (let i = 0; i < queue.length && room > 0; i++) {
-        const g = queue[i]; if (g.next > t) continue;
-        const n = Math.min(g.left, CHUNK, room); if (n < Math.min(4, g.left)) continue;      // wait until a real squad fits
+      for (let i = 0; i < queue.length; i++) {
+        const g = queue[i], lead = ENEMIES[g.type].kind === 'boss'; if (g.next > t || (room <= 0 && !lead)) continue;
+        const n = lead ? 1 : Math.min(g.left, CHUNK, room); if (n < Math.min(4, g.left)) continue;      // wait until a real squad fits; a commander never waits
         const lane = game.factions ? game.factions.tactics.redirect(g, cur.faction) : g.lane, made = game.enemies.spawnGroup(g.type, n, lane, { level: cur.level, squad: g.squad, ...(g.opts || {}) }) || [];
         for (const e of made) if (e) members.add(e); const k = Math.max(1, made.length); g.left -= k; room -= k; waves.spawned += k; g.next = t + 3.2;
         if (g.left <= 0) queue.splice(i--, 1);

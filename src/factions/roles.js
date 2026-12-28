@@ -17,8 +17,8 @@ export function createRoles(game, field) {
   const hook = (type, h) => { UNITS[type].hooks = { ...(UNITS[type].hooks || {}), ...h }; };
   const dist = (u, t) => hyp(t.position.x - u.position.x, t.position.z - u.position.z), facing = (u, t) => abs(angleDelta(u.yaw, Math.atan2(t.position.x - u.position.x, t.position.z - u.position.z)));
   const socket = (u, bone, out, x, y, z) => { if (!E.stage.socket(u.actor, bone, out, x, y, z)) out.set(u.position.x, u.position.y + u.height * 0.6, u.position.z); return out; };
-  // nearest soldier or hero that can be reached on the ground; f filters
-  const foe = (u, r, f) => { let b = null, bs = 1e9; for (const e of D.query(u.position.x, u.position.z, r, NEAR)) { if (abs(e.position.y - u.position.y) > 2.4 || (f && !f(e))) continue; const d = dist(u, e) - (e.threat || 1) * 0.6; if (d < bs && B.nav.lineFree(u.position.x, u.position.z, e.position.x, e.position.z)) { bs = d; b = e; } } return b; };
+  // nearest soldier or hero that can be reached on the ground (a slope may lie between, a wall may not); f filters
+  const foe = (u, r, f) => { let b = null, bs = 1e9; for (const e of D.query(u.position.x, u.position.z, r, NEAR)) { const far = dist(u, e); if (abs(e.position.y - u.position.y) > 2.4 + far * 0.16 || (f && !f(e))) continue; const d = far - (e.threat || 1) * 0.6; if (d < bs && B.nav.lineFree(u.position.x, u.position.z, e.position.x, e.position.z)) { bs = d; b = e; } } return b; };
 
   // ================================================================ Iron Legion
   // Order: how whole a squad is and how tightly it stands. Weapons bite less while it holds; when it collapses everyone can see it.
