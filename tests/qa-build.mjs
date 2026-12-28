@@ -2,7 +2,7 @@ import { setup } from './qa-lib.mjs';
 export default async (api) => {
   const { page, ev, ff, cam, shot, log } = api; const { ok, cnt, spots, place, newGame, done } = await setup(api, 'build');
   ok(1, 'Loads', await ev(`return !!game.ready && game.managers.length>=13`));
-  await page.waitForTimeout(300); await page.getByRole('button', { name: /begin the siege/i }).first().click(); await ff(1); await page.waitForTimeout(1200); ok(2, 'New game starts in day 1', (await ev(`return game.state.phase`)) === 'day');
+  await page.waitForTimeout(300); await page.getByRole('button', { name: /begin the siege/i }).first().click(); await ff(0.5); await page.waitForTimeout(1200); await page.getByRole('button', { name: /^march with/i }).first().click(); await ff(1); await page.waitForTimeout(1200); ok(2, 'New game starts in day 1', (await ev(`return game.state.phase`)) === 'day');
   await ev(`game.economy.addGold(6000,'test')`);
   const { front, outs } = await spots(); log(`legal spots: ${front.length} inside, ${outs.length} outside`);
   await cam([front[0][0] + 25, 60, front[0][1] + 40, front[0][0], 12, front[0][1]]); await ev(`game.camera.updateMatrixWorld()`);
