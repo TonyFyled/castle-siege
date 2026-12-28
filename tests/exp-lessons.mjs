@@ -1,0 +1,14 @@
+// What a brand-new player is taught, in the order it comes: title, hero page, first day, two nights. Clicks "Next"/"Understood" as a player would.
+export default async ({ page, ev, ff, shot, log }) => {
+  await ev(`game.ui.testVisible=true; game.ui.testCoach=true; game.ui.prefs.coached=false; game.ui.prefs.lessons={}`); await page.waitForTimeout(400);
+  await page.getByRole('button', { name: /begin the siege/i }).first().click(); await page.waitForTimeout(500); await page.getByRole('button', { name: /^march with/i }).first().click(); await page.waitForTimeout(500);
+  const seen = [], tick = (s) => ev(`for(let i=0;i<${Math.round(s * 10)};i++){ game.simulate(1/10); } return 1`); const look = () => ev(`const e=document.querySelector('.coach'); if(!e||!e.classList.contains('on')) return null; const r=e.getBoundingClientRect(); return {n:e.querySelector('.cn').textContent,t:e.querySelector('p').textContent,box:[r.left,r.top,r.right,r.bottom].map(Math.round),W:innerWidth,H:innerHeight,ph:game.state.phase+' '+game.waves.wave}`);
+  const read = async () => { const q = await look(); if (!q) return false; if (!seen.some((s) => s.t === q.t)) { seen.push(q); log(`${q.ph} | ${q.n} | ${q.t}`); if (q.box[0] < 0 || q.box[1] < 0 || q.box[2] > q.W || q.box[3] > q.H) log('FAIL off the screen ' + JSON.stringify(q.box)); if (seen.length < 3 || /hero|squad|men/i.test(q.t) && seen.length < 9) await shot(`shots/exp/lesson_${seen.length}.png`); } await ev(`const b=[...document.querySelectorAll('.coach button')].find(b=>/Next|Understood/.test(b.textContent)&&!b.classList.contains('hide')); if(b) b.click(); return !!b`); return true; };
+  for (let i = 0; i < 52; i++) { await tick(1); await read();
+    if (i === 8) await ev(`for(const [t,x,z] of [['archer',13,46],['archer',-13,46]]) game.defense.place(t,{x,z},0); return 1`);
+    if (i === 26) { await page.locator('button[aria-label*="wordsmen"]').first().click(); await tick(8); } // hired with the mouse
+    if (i === 34) { await page.keyboard.press('Backquote'); await tick(0.5); } // everybody
+    if (i === 38) { await page.mouse.click(700, 420, { button: 'right' }); await tick(0.5); log(await ev(`return 'squads '+game.army.squads.length+', selected '+game.army.selection.length`)); } }
+  for (let n = 0; n < 2; n++) { await ev(`game.waves.startNextWave()`); for (let i = 0; i < 50; i++) { await tick(4); await read(); if ((await ev(`return game.state.phase`)) === 'day' && i > 4) break; } for (let i = 0; i < 14; i++) { await tick(1.5); await read(); } }
+  log((seen.length >= 8 ? 'PASS ' : 'FAIL ') + seen.length + ' lessons shown'); log((seen.filter((q) => q.ph.startsWith('day') && q.n === 'Counsel').length >= 2 ? 'PASS' : 'FAIL') + ' hero and soldiers are taught before the first night'); log((new Set(seen.map((s) => s.t)).size === seen.length ? 'PASS' : 'FAIL') + ' none twice');
+};
