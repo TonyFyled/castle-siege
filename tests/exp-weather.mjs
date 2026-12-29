@@ -4,7 +4,7 @@ export default async (T) => {
   const { ev, ff, log } = T, { ok, newGame, done } = await setup(T, 'weather');
   const lab = async (id) => { await newGame(5000); await ff(0.3); if (id) { for (const x of [].concat(id)) await ev(`return game.events.trigger('${x}',{force:true,quiet:true})`); await ff(9); }
     return ev(`const o={}; const A=game.defense.structures[0]||game.defense.place('archer',{x:14,z:20},0); o.reach=+game.defense.stat(A,'range').toFixed(2);
-      const e=game.enemies.spawn('infantry',{x:0,z:120},{lane:'center'}); for(let i=0;i<60;i++) game.simulate(1/60); const z0=[e.position.x,e.position.z]; for(let i=0;i<180;i++) game.simulate(1/60); o.pace=+(Math.hypot(e.position.x-z0[0],e.position.z-z0[1])/3).toFixed(2);
+      const M=[]; for(let i=0;i<14;i++) M.push(game.enemies.spawn('infantry',{x:(i%2)*3-1.5,z:118+i*2.6},{lane:'center'})); for(let i=0;i<60;i++) game.simulate(1/60); const z0=M.map(e=>[e.position.x,e.position.z]); for(let i=0;i<180;i++) game.simulate(1/60); /* every man has his own pace: the mean of fourteen */ o.pace=+(M.reduce((n,e,i)=>n+Math.hypot(e.position.x-z0[i][0],e.position.z-z0[i][1]),0)/M.length/3).toFixed(2);
       for (const t of ['fire','frost','lightning','holy','arcane','physical']) { const b=game.enemies.spawn('brute',{x:20,z:130},{lane:'center'}); const h=b.hp; game.damage.applyDamage(b,50,null,{type:t,damageType:t}); o[t]=+(h-b.hp).toFixed(1); } return o`); };
   const clear = await lab(null), rain = await lab('rain'), storm = await lab('storm'), snow = await lab('blizzard'), blood = await lab('bloodmoon'), arc = await lab('arcanestorm'); log(JSON.stringify({ clear, rain, storm, snow, blood, arc }));
   const less = (a, b, k) => a[k] < b[k] * 0.97, more = (a, b, k) => a[k] > b[k] * 1.03;
