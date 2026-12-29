@@ -1,16 +1,18 @@
 import { ENEMIES, LIMITS, waveBonus, heldBonus } from '@core/config.js';
 import { EV } from '@core/events.js';
 import { clamp } from '@core/utils.js';
-import { composeWave, digestWave, vigour } from './wavebook.js';
+import { composeWave, digestWave, vigour, LANE_IDS } from './wavebook.js';
 // ============================================================================
 // WAVE MANAGER — schedules the groups of the current night, tracks the living, ends the night exactly once.
 // ============================================================================
 const CHUNK = 14, SUMMON_RESERVE = 12, IDLE_LIMIT = 60, STALEMATE_LIMIT = 90;
 
 export function createWaves(game) {
-  const { bus } = game; let zeal = vigour(1); const cache = new Map(), queue = [], members = new Set(), purged = new WeakSet();
+  const { bus } = game; let zeal = vigour(1); const cache = new Map(), roads = new Map(), queue = [], members = new Set(), purged = new WeakSet();
   let seed = 1, cur = null, t = 0, endT = 0, idleT = 0, stallT = 0, pollT = 0, musicT = 0, warned = false, breached = false, lastSent = -1, combat = false;
-  const book = (n) => { let w = cache.get(n); if (!w) { const T = game.factions && game.factions.tactics; cache.set(n, (w = composeWave(n, seed, T ? T.lanes : null))); } return w; };
+  const book = (n) => { let w = cache.get(n); if (!w) { const T = game.factions && game.factions.tactics; cache.set(n, (w = composeWave(n, seed, T ? (f, rng) => chosen(n, T.lanes(f, rng)) : null))); } return w; };
+  // the roads the scouts saw stay the same when a siege is continued, whatever was built since
+  function chosen(n, L) { const a = roads.get(n) || L.all; roads.set(n, a); return { main: a[0], side: a[1], far: a[2], wide: a[3], all: a.slice() }; }
 
   const waves = {
     wave: 0, active: false, total: 0, spawned: 0, killed: 0, alive: 0, held: true,
@@ -20,7 +22,7 @@ export function createWaves(game) {
     // called by the war-horn button: dusk falls, the wave begins with the night
     startNextWave() {
       const s = game.state; if (waves.active || s.phase === 'dusk' || s.phase === 'night' || s.phase === 'gameover') return false;
-      waves.wave++; s.set('dusk'); game.audio?.play('bell', null, { volume: 0.8 }); return true;
+      game.progress?.siege?.write(); waves.wave++; s.set('dusk'); game.audio?.play('bell', null, { volume: 0.8 }); return true;
     },
     begin() {
       if (waves.active) return; if (waves.wave < 1) waves.wave = 1;
@@ -52,11 +54,14 @@ export function createWaves(game) {
       A.setMusicIntensity(clamp(v));
     },
     bossAlive: false,
+    // ---- a siege that is closed and continued
+    keep: () => ({ wave: waves.wave, held: waves.held, seed, roads: [...roads].filter(([n]) => n > waves.wave) }),
+    restore(o) { cache.clear(); roads.clear(); seed = o.seed > 0 ? Math.floor(o.seed) : 1; waves.wave = Math.max(0, Math.floor(o.wave) || 0); waves.held = o.held !== false; for (const [n, a] of o.roads || []) if (Array.isArray(a) && a.length === LANE_IDS.length && LANE_IDS.every((l) => a.includes(l))) roads.set(n, a); if (waves.wave > 0) { zeal = vigour(waves.wave); game.mods.set('night', { 'enemy.hp': zeal.hp, 'enemy.damage': zeal.damage }); } },
     postInit() {
       bus.on(EV.WALL_BREACH, () => { breached = true; }); bus.on(EV.GATE_BREACH, () => { breached = true; }); bus.on(EV.KEEP_DAMAGED, () => { breached = true; });
       bus.on(EV.DAMAGE, () => { combat = true; }); bus.on(EV.ENEMY_KILLED, () => { stallT = 0; pollT = 0; });
     },
-    reset() { game.mods.clear('night'); zeal = vigour(1); waves.wave = 0; waves.active = false; waves.total = waves.spawned = waves.killed = waves.alive = 0; waves.bossAlive = false; queue.length = 0; members.clear(); cache.clear(); cur = null; seed = game.manual ? 1 : 1 + Math.floor(Math.random() * 1e6); },
+    reset() { game.mods.clear('night'); zeal = vigour(1); waves.wave = 0; waves.active = false; waves.total = waves.spawned = waves.killed = waves.alive = 0; waves.bossAlive = false; queue.length = 0; members.clear(); cache.clear(); roads.clear(); cur = null; seed = game.manual ? 1 : 1 + Math.floor(Math.random() * 1e6); },
   };
   waves.reset();
   function poll(L) {

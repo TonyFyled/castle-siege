@@ -18,7 +18,7 @@ import { ArmyUI } from './ui.js';
 // Every step: muster, squads, separation, men, routes (two searches at most), then the slow things once a second (healing, knights' aura, capacity).
 // ============================================================================
 const HOMES = [[8, 21], [-8, 21], [15, 19.5], [-15, 19.5], [8, 15.5], [-8, 15.5], [15, 14], [-15, 14], [8, 10], [-8, 10], [15, 9], [-15, 9], [22, 17], [-22, 17], [0, 12], [22, 11], [-22, 11]], DOOR = [4.5, 2.6], HARD = 48, foes = [];
-const { hypot, abs, min, max, random } = Math, _v = new THREE.Vector3();
+const { hypot, abs, min, max, random } = Math, _v = new THREE.Vector3(), r3 = (v) => Math.round(v * 1e3) / 1e3;
 export async function createArmy(game) {
   const { bus, mods } = game, units = [], squads = [], routes = [], last = new Map(); let slow = 0, budget = 0, spirit = 0, sickness = null, unpaid = 0, nightCalls = 0;
   const army = {
@@ -88,6 +88,25 @@ export async function createArmy(game) {
     puff(n, pos, scale = 1) { if (budget > 14) return; budget++; game.fx.spawn(n, _v.set(pos.x, pos.y, pos.z), { scale }); },
     say(s, text, tone) { if (s.def.ally) return; const now = game.time; if (tone === 'danger' || now - (s.said || -9) > 6) { s.said = now; bus.emit(EV.TOAST, { text, tone }); } },
     changed() { if (army.ui) army.ui.dirty = true; }, deselect(s) { if (army.selection.some((u) => u.squad === s)) army.orders.select(army.selection.filter((u) => u.squad !== s)); },
+    // ---- a siege that is closed and continued: every man with his record, on the spot where he stood ----
+    keep() {
+      const L = squads.filter((s) => s.units.length && !s.def.ally && !s.leaving);
+      return {
+        spirit: r3(spirit), unpaid, kills: army.kills, fallen: army.fallenCount, serial: army.serial || 0, rally: army.rallyPoint, gear: army.gear, horses: army.horses, muster: army.muster.map((m) => ({ cls: m.cls, n: m.n, t: r3(m.t), total: m.total, cost: m.cost, squad: L.indexOf(m.squad) })), stakes: army.works.keep(L),
+        squads: L.map((s) => ({ cls: s.cls, name: s.name, free: s.free, left: s.temporary ? r3(s.left) : 0, form: s.formation, wide: r3(s.wide), mood: r3(s.mood), mounted: s.mounted, ride: s.wantHorses !== false, group: s.group, kills: s.kills, nights: s.nights, lost: s.lost, strength: s.strength, order: s.standing(), men: s.units.map((u) => [r3(u.xp), r3(u.hp / u.maxHp), u.kills, Math.round(u.dealt), Math.round(u.mended || 0), r3(u.position.x), r3(u.position.y), r3(u.position.z), r3(u.yaw)]) })),
+      };
+    },
+    restore(o) {
+      if (!o) return; for (const c in army.gear) for (const k in army.gear[c]) army.gear[c][k] = clamp(Math.floor(o.gear?.[c]?.[k]) || 0, 0, 3); army.horses = !!o.horses; if (o.squads?.length && !army.stage.R) game.jobs.flush('army');
+      const back = (o.squads || []).map((q) => {
+        if (!CLASSES[q.cls] || !q.men?.length) return null; const s = new Squad(army, q.cls, String(q.name || '') || null); s.free = !!q.free; if (q.left > 0) { s.temporary = true; s.left = q.left; } if (s.def.forms.includes(q.form)) s.formation = q.form; s.wide = q.wide || 1; s.wantHorses = q.ride !== false; s.mounted = !!q.mounted; squads.push(s);
+        for (const [xp, hp, kills, dealt, mended, x, y, z, yaw] of q.men) { if (!Number.isFinite(x + y + z) || !army.enlist(s, 1, { pos: { x, y, z, yaw: yaw || 0 }, xp: xp || 0, spread: 0 })) continue; const u = s.units[s.units.length - 1]; u.hp = clamp(hp || 0.05, 0.05, 1) * u.maxHp; u.kills = kills || 0; u.dealt = dealt || 0; u.mended = mended || 0; u.fadeIn = 0; u.lv = game.paths.levelOf(u.position.x, u.position.y, u.position.z); }
+        if (!s.units.length) { squads.splice(squads.indexOf(s), 1); return null; } s.mood = clamp(q.mood ?? 65, 0, 100); s.kills = q.kills || 0; s.nights = q.nights || 0; s.lost = q.lost || 0; s.strength = max(s.units.length, q.strength || 0); if (q.group >= 1 && q.group <= 3) { s.group = q.group; army.orders.groups[q.group].push(s); } return s;
+      });
+      back.forEach((s, i) => { if (s) s.resume(o.squads[i].order); });
+      for (const m of o.muster || []) if (CLASSES[m.cls] && m.n > 0) army.muster.push({ cls: m.cls, n: m.n, t: m.t || 0, total: m.total || 1, cost: m.cost || 0, squad: back[m.squad] || null });
+      army.works.restore(o.stakes, back); spirit = clamp(o.spirit || 0, -60, 40); unpaid = o.unpaid || 0; army.kills = o.kills || 0; army.fallenCount = o.fallen || 0; army.serial = o.serial || 0; army.rallyPoint = o.rally && Number.isFinite(o.rally.x) ? { ...o.rally } : null; army.changed();
+    },
     // ---- loop ----
     postInit() { army.growth.listen(); army.works.init(); listen(); army.orders.init(); army.ui.init(); },
     fixedUpdate(h) {
@@ -121,7 +140,7 @@ export async function createArmy(game) {
   }
   function listen() {
     bus.on(EV.MODS, () => { for (const u of units) u.refresh(); army.changed(); }); bus.on(EV.RUN_START, () => { nightCalls = 0; const H = game.progress && game.progress.heraldry; if (H && H.cloth !== undefined) { army.stage.cloth.setHex(H.cloth); TRIM.value.setHex(H.trim ?? 0xd9a02b); } army.changed(); }); bus.on(EV.NIGHT, () => { nightCalls = 0; army.changed(); });
-    bus.on(EV.DAY, ({ day }) => { army.changed(); const c = army.upkeep; if (!c || day <= 1) return; const e = game.economy; if (e.canAfford(c)) { e.spend(c, 'upkeep'); unpaid = 0; bus.emit(EV.TOAST, { text: `The garrison was paid ${c} gold.`, tone: 'gold' }); return; } const had = e.gold; if (had > 0) e.spend(had, 'upkeep'); unpaid++; army.setMorale(-14, 'The men were not paid'); if (unpaid > 1) { const n = army.desert(1 + Math.floor(army.used / 14)); if (n) bus.emit(EV.TOAST, { text: `${n} unpaid ${n === 1 ? 'man has' : 'men have'} left the walls.`, tone: 'danger' }); } });
+    bus.on(EV.DAY, ({ day, resumed }) => { army.changed(); const c = army.upkeep; if (!c || day <= 1 || resumed) return; const e = game.economy; if (e.canAfford(c)) { e.spend(c, 'upkeep'); unpaid = 0; bus.emit(EV.TOAST, { text: `The garrison was paid ${c} gold.`, tone: 'gold' }); return; } const had = e.gold; if (had > 0) e.spend(had, 'upkeep'); unpaid++; army.setMorale(-14, 'The men were not paid'); if (unpaid > 1) { const n = army.desert(1 + Math.floor(army.used / 14)); if (n) bus.emit(EV.TOAST, { text: `${n} unpaid ${n === 1 ? 'man has' : 'men have'} left the walls.`, tone: 'danger' }); } });
     bus.on(EV.WALL_BREACH, ({ wall }) => { const d = wall.def; for (const u of units) { if (u.position.y < PLATEAU_Y + 5 || u.hideT > 0) continue; const dx = u.position.x - d.x, dz = u.position.z - d.z, c = Math.cos(d.yaw), s = Math.sin(d.yaw); if (abs(dx * c - dz * s) < d.length / 2 + 0.3 && abs(dx * s + dz * c) < 3) { u.air = true; u.fallY = u.position.y; u.vy = 1.5; const k = random() < 0.7 ? -1 : 1; u.kx = d.normal.x * 2.6 * k; u.kz = d.normal.z * 2.6 * k; } } army.setMorale(-4); });
     bus.on(EV.GATE_BREACH, () => army.setMorale(-5)); bus.on(EV.BOSS_SPAWN, () => army.setMorale(-5)); bus.on(EV.RUN_ENDED, () => { for (const s of squads) s.away = null; });
   }

@@ -6,7 +6,7 @@ import { bevelBox } from '@core/geo.js';
 import { clamp, lerp, makeRng, rand, smoothstep } from '@core/utils.js';
 import { createIronMaterial } from '@world/materials.js';
 import { createRubble } from './rubble.js';
-import { CLOSE_AT } from './damage.js';
+import { CLOSE_AT, stageFor } from './damage.js';
 // ============================================================================
 // DESTRUCTION — walls, gate and keep really come apart.
 // The world's own materials are wrapped with: a chunk layer (every masonry chunk is a rigid body whose pose lives in a small float texture) and the
@@ -169,7 +169,20 @@ export function createDestruction(game, dmg, damage) {
   const anchors = (() => { const parts = []; for (const r of [0.75, -0.75]) { const b = bevelBox(0.13, 1.25, 0.09, 0.025); b.rotateZ(r); parts.push(b); } const h = new THREE.SphereGeometry(0.13, 8, 6); h.translate(0, 0, 0.05); parts.push(h); const m = new THREE.InstancedMesh(mergeSimple(parts), createIronMaterial({ name: 'wallAnchors', objectSpace: true, rust: 0.3 }), walls.length * 6); m.count = 0; m.visible = false; m.frustumCulled = false; m.receiveShadow = true; m.name = 'anchors'; game.scene.add(m); return m; })();
   function layAnchors(level) { let n = 0; const m4 = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1); for (const w of walls) for (let l = 0; l < level; l++) for (const x of [-3.05, 3.05]) { toWorld(w, _v.set(x * (w.def.length / 7.75), [3.35, 5.6, 7.45][l], 1.66), _w); anchors.setMatrixAt(n++, m4.compose(_w, _q.setFromAxisAngle(_ax.set(0, 1, 0), w.def.yaw), one)); } anchors.count = n; anchors.visible = n > 0; anchors.instanceMatrix.needsUpdate = true; }
   const timers = []; function after(t, fn) { timers.push({ t, fn }); }
+  // ---------------------------------------------------------------------------------------------------------------- a siege that is closed and continued
+  // stones: '0' in place, '1' loosened, '4' gone (what still flew or lay about is cleared away)
+  const code = (L) => { let s = ''; for (const r of L) s += r.state === 0 || r.state === 5 ? '0' : r.state === 1 ? '1' : '4'; return /[14]/.test(s) ? s : ''; }, part = (t) => Math.round((t.hp / t.maxHp) * 1e5) / 1e5, share = (v) => clamp(Number(v) || 0);
+  function stones(L, s, w) { if (typeof s === 'string' && s.length === L.length) L.forEach((r, i) => { if (s[i] === '4') { show(r, false); r.state = 4; } else if (s[i] === '1') loosen(r, w && w.breached ? 0.22 : r.c.kind === 'body' ? 0.16 : 0.12); }); }
+  const keepSelf = () => ({ walls: walls.map((w) => [part(w), w.breached ? 1 : 0, w.ruin ? 1 : 0, code(w.recs)]), gate: [part(gate), gate.breached ? 1 : 0], keep: [part(keep), code(keep.recs)] });
+  // everything as it was, without the noise of its fall
+  function restore(q) {
+    S.refreshHp();
+    walls.forEach((w, i) => { const [f0, b, ruin, s] = q.walls?.[i] || [1, 0, 0, '']; const f = b ? share(f0) : Math.max(0.01, share(f0)); w.hp = f * w.maxHp; w.breached = !!b; w.alive = !b; w.ruin = !!(b || ruin); w.stage = b ? 3 : stageFor(f); stones(w.recs, s, w); dmg.set(w.row, b ? 1 : 1 - f, 0, 0); if (w.ruin) rubble.lay(w.index, b ? 1 : clamp(1 - (f - CLOSE_AT) / 0.35)); });
+    { const [f0, b] = q.gate || [1, 0], f = b ? share(f0) : Math.max(0.01, share(f0)); gate.hp = f * gate.maxHp; gate.breached = !!b; gate.alive = !b; gate.stage = b ? 3 : stageFor(f); if (b) { G.open = G.portT = 1; for (const d of D) if (d.side > 0) d.fall = 1.5; else { d.a = 1.72; d.fall = 0.075; } } syncGate(f); G.bulge = G.bulgeT; }
+    { const [f0, s] = q.keep || [1, ''], f = Math.max(0.01, share(f0)); keep.hp = f * keep.maxHp; stones(keep.recs, s); if (f < 0.9999) syncKeep(f, false); }
+  }
   const S = {
+    keep: keepSelf, restore,
     rubble, bodies, keepCollapse, gateAnim: G, after,
     // friends at the gate: call it every step while somebody of ours is in or near the passage. Returns true once the way is clear
     passGate() { if (gate.breached) return true; if (G.sallyT <= 0 && G.sally < 0.05) game.audio.play('portcullis', pBase, { volume: 0.45, pitch: 1.1 }); G.sallyT = 1.4; return G.sally > 0.55; },

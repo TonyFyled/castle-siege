@@ -165,16 +165,19 @@ export function createKingdom(game, save, notes) {
   const facId = (f) => { const id = typeof f === 'string' ? f : f?.id; return FACTIONS.includes(id) ? id : null; }, facName = (id) => game.factions?.byId?.(id)?.name || { iron: 'The Iron Legion', undead: 'The Undead', orc: 'The Orc Horde', infernal: 'The Infernal Legion' }[id];
   function meet(id) { if (!id || D().factions[id]) return; save.commit((d) => { d.factions[id] = { nights: 0, bosses: 0, kills: 0 }; }); if (game.waves.wave > 1) earn(FOUND_PAY, `First met: ${facName(id)}`, 'factions'); }   // whoever comes on the first night is no discovery
   const slain = new WeakSet();
+  // A night may be fought twice when the page was closed in the middle of it. What it paid the first time is noted here, and is not paid again
+  const paid = () => { const q = save.bag('siege', { run: 0, night: 0, wave: 0, bosses: 0 }); if (run && q.run !== run.t) Object.assign(q, { run: run.t, night: 0, wave: 0, bosses: 0 }); return q; };
   function bossDead({ enemy, faction }) {
-    if (!run || !enemy || slain.has(enemy) || game.waves.isPurged?.(enemy)) return; slain.add(enemy); const w = Math.max(1, game.waves.wave), f = facId(faction) || facId(enemy.faction), first = run.bossWave !== w; run.bossWave = w; count('bosses');
-    if (f) save.commit((d) => { (d.factions[f] ||= { nights: 0, bosses: 0, kills: 0 }).bosses++; });
+    if (!run || !enemy || slain.has(enemy) || game.waves.isPurged?.(enemy)) return; slain.add(enemy); const w = Math.max(1, game.waves.wave), f = facId(faction) || facId(enemy.faction), first = run.bossWave !== w, q = paid(); run.bossN = first ? 1 : (run.bossN || 1) + 1; run.bossWave = w; count('bosses');
+    if (q.wave === w && run.bossN <= q.bosses) return; q.wave = w; q.bosses = run.bossN; if (f) save.commit((d) => { (d.factions[f] ||= { nights: 0, bosses: 0, kills: 0 }).bosses++; });
     earn(BOSS_PAY(w) * (first ? 1 : 0.5), `Felled ${enemy.name || enemy.def?.name || 'a boss'}`, 'bosses');
     // the first victory over each lord always yields his relic; later bosses may leave one you lack, more likely each time they do not
     const own = RELICS.find((r) => r.boss === (f || 'iron')), miss = relics.missing(); if (own && !D().relics[own.id]) relics.give(own.id, `Taken from ${enemy.name || 'the fallen'}`);
     else if (miss.length && first) { if (rnd() < 0.18 + 0.14 * D().luck.boss) { save.commit((d) => { d.luck.boss = 0; }); relics.give(miss[Math.floor(rnd() * miss.length)].id, `Found among the spoils of ${enemy.name || 'the fallen'}`); } else save.commit((d) => { d.luck.boss++; }); }
     if (first) find('Spoils of the fallen', { boss: true }); check();
   }
-  function begin() {
+  function begin({ resumed } = {}) {
+    if (resumed) { const { tally: t, ...r } = structuredClone(resumed.run); run = Object.assign({ t: 0, renown: 0, lines: [], items: [], relics: [], deeds: [], nights: 0, streak: 0, lost: 0, bossWave: 0, facKills: {}, events: [], difficulty: 'knight', boon: null }, r, { gifted: true }); for (const k in tally) delete tally[k]; swear(); apply(); return; }
     const d = D(); run = { t: Date.now(), renown: 0, lines: [], items: [], relics: [], deeds: [], nights: 0, streak: 0, lost: 0, bossWave: 0, facKills: {}, events: [], difficulty: difficultyOpen(d.best, difficultyById(d.difficulty)) ? d.difficulty : 'knight', boon: d.boon && unlocked('start', d.boon) ? d.boon : null, gifted: false }; for (const k in tally) delete tally[k];
     save.commit((q) => { q.stats.runs++; }); swear(); apply();
   }
@@ -184,7 +187,7 @@ export function createKingdom(game, save, notes) {
     else if (run.boon === 'masons') G.place('repair', { x: 0, z: 8 }, 0); else if (run.boon === 'oil') { G.setCastleUpgrade('oil', 1); } else if (run.boon === 'guard') { const sq = game.army?.spawnSquad?.('sword', 4, { free: true, name: 'The Old Guard' }); if (!sq) { game.economy.addGold(60, 'boon'); } }
   }
   function nightWon({ wave, held, faction }) {
-    if (!run) return; run.nights = wave; run.streak = held ? run.streak + 1 : 0; count('nights'); if (held) count('held'); if (!run.lost) count('whole'); run.lost = 0; const towers = game.defense.structures.filter((s) => s.alive && s.kind === 'tower').length; if (wave >= 3 && towers <= 4) count('few'); tally.purse = game.economy.gold;
+    if (!run) return; run.nights = wave; run.streak = held ? run.streak + 1 : 0; count('nights'); if (held) count('held'); if (!run.lost) count('whole'); run.lost = 0; const q = paid(); if (q.night >= wave) { run.events.length = 0; settle(book()); return; } q.night = wave; const towers = game.defense.structures.filter((s) => s.alive && s.kind === 'tower').length; if (wave >= 3 && towers <= 4) count('few'); tally.purse = game.economy.gold;
     earn(NIGHT_PAY(wave) + (held ? HELD_PAY(wave) : 0), held ? `Night ${wave}, no wall breached` : `Night ${wave} survived`, 'nights');
     const f = facId(faction) || facId(game.factions?.forWave?.(wave)), df = run.difficulty, was = Math.max(...DIFFICULTIES.map((q) => D().best[q.id] || 0));
     save.commit((d) => { d.best[df] = Math.max(d.best[df] || 0, wave); if (f) (d.factions[f] ||= { nights: 0, bosses: 0, kills: 0 }).nights++; }); if (wave > was && wave > 1) earn(RECORD_PAY + Math.floor(wave / 3), `Longest siege yet: ${wave} nights`, 'milestones');
@@ -195,6 +198,8 @@ export function createKingdom(game, save, notes) {
   }
   function ended({ reason }) {
     if (!run) return; const W = game.waves;
+    // the siege waits behind the title: nothing is over, and what the last hours brought is written down with it
+    if (reason === 'paused') { const r = run; for (const k in tally) delete tally[k]; save.flush(); notes('ended', { run: r, reason }); run = null; K.last = r; return; }
     // a lost night still counts for what was done in it: up to half its pay, by the share of the host that fell
     if (reason === 'defeat' && W.wave > run.nights && W.total > 0) { const f = Math.min(1, W.killed / W.total); if (f > 0) earn(Math.max(1, NIGHT_PAY(W.wave) * 0.5 * f), `Stood through part of night ${W.wave}`, 'nights'); }
     if (reason === 'defeat') count('defeats'); const st = game.economy.stats; settle(book()); check(); const r = run;
@@ -224,6 +229,10 @@ export function createKingdom(game, save, notes) {
       bus.on(EV.EVENT_START, ({ event }) => { if (!run || !event) return; const tier = event.tier || (GRAVE.has(event.id) ? 3 : HARD.has(event.id) ? 2 : 1); if (tier >= 2 && !run.events.some((e) => e.id === event.id)) run.events.push({ id: event.id, tier, name: 'the ' + (event.name || event.id).replace(/^the /i, '') }); });
       check(); swear();
     },
+    // ---- a siege that is closed and continued
+    keep: () => ({ ...structuredClone(run), tally: { ...tally } }), restore(r) { for (const k in tally) delete tally[k]; Object.assign(tally, r.tally); },
+    // a siege that waited and was given up for a new one
+    bury(s) { const r = s.run, t = r.tally || {}; save.commit((d) => { for (const k in t) if (k in d.stats && k !== 'streak') d.stats[k] += Math.round(t[k]) || 0; d.runs.push({ t: r.t, nights: r.nights || 0, kills: s.stats?.kills || 0, renown: r.renown || 0, hero: s.hero?.id || 'warlord', difficulty: difficultyById(r.difficulty).id, end: 'abandoned' }); }); },
     flush() { if (run && Object.keys(tally).length) book(); save.flush(); },
     fixedUpdate(h) { if (run) tally.seconds = (tally.seconds || 0) + h; },
   };

@@ -55,6 +55,7 @@ export function createPowers(game, kingdom, notes) {
       walk('guardianShield', on('guardianShield'), a, { radius: REACH.guardianShield, effects: { taken: 0.85 } }); walk('guard', mods.add('realm.guard') > 0, a, { radius: REACH.guard, effects: { taken: 0.9 } });
       if (a && on('dragonhide')) for (const e of near(a.position, REACH.dragonhide)) game.enemies.applyStatus(e, 'burn', { duration: 1.2, dps: 8, source: a });
     },
+    keep: () => ({ risen, kills }), restore(o) { risen = !!o?.risen; kills = Math.min(5, Math.max(0, o?.kills || 0)); },
     reset() { kills = 0; wave = false; prayed = false; risen = false; down = -1; stir = 0; beat = 0; raised = 0; graves.length = 0; for (const k in shields) delete shields[k]; },
   };
   return P;

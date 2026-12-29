@@ -43,7 +43,7 @@ While you control the hero, W A S D walks, the left button strikes, Q, E and R a
 
 **Events.** Fourteen of them, from rain and fog to a Blood Moon. They change the numbers of the fight: rain drowns fire and helps lightning, a blizzard slows the enemy and feeds your frost.
 
-**A kingdom that remembers.** Every night you survive earns renown, even when the castle falls. Renown buys levels in a technology tree of 33 studies and opens the other heroes. Commanders drop relics. Equipment changes how a hero looks and fights. Progress is saved in your browser.
+**A kingdom that remembers.** Every night you survive earns renown, even when the castle falls. Renown buys levels in a technology tree of 33 studies and opens the other heroes. Commanders drop relics. Equipment changes how a hero looks and fights. Progress is saved in your browser. The siege itself is saved too: at every dawn and after every change you make by day. Close the tab and "Continue the siege" waits on the title screen with your towers, damage, soldiers, hero and gold. A night that is cut short is fought again.
 
 Infantry bring ladders. Rams go for the gate. When a wall falls, the enemy comes through the gap until a crew closes it.
 

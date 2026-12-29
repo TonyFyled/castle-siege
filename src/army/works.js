@@ -9,6 +9,7 @@ import { createSurfaceMaterial } from '@core/surface.js';
 // A barricade is a defender like any other (kind 'ally', type 'barricade'): foes attack it, bleed on its stakes and are slowed; friends climb round it.
 // ============================================================================
 const MAX = 6, COST = 30, BUILD = 7, HP = 320, { hypot, sin, cos, max, min } = Math, foes = [], _p = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3();
+const r3 = (v) => Math.round(v * 1e3) / 1e3;
 export class Works {
   constructor(army) { this.army = army; this.game = army.game; this.list = []; this.t = 0; this.mesh = null; this.prop = 0; this.cost = COST; }
   init() {
@@ -52,6 +53,9 @@ export class Works {
     const W = this.game.world, self = this, b = { uid: nextId(), kind: 'ally', type: 'barricade', team: 'defender', name: 'Barricade', def: { name: 'Barricade', note: 'Sharpened stakes. Foes stop to hack it down and bleed on the points.' }, position: new THREE.Vector3(x, W.heightAt(x, z), z), velocity: new THREE.Vector3(), radius: 1.05, height: 1.4, mass: 60, armor: 0.25, hp: HP, maxHp: HP, alive: true, threat: 0.55, mob: 0, untouchable: true, yaw, built: 0, done: false, shake: 0, poke: 0, crew: null, aimPoint(o) { return o.set(b.position.x, b.position.y + 0.8, b.position.z); }, onStatus() {}, onPush() {}, onDamage() { b.shake = 1; }, onDeath() { self.game.fx.debris('wood', b.position, 12, { speed: 5, spread: 0.9, size: 0.2 }); self.army.sound('woodHit', b.position, 0.8, 0.7); self.remove(b); } };
     this.list.push(b); this.game.defenders.add(b); return b;
   }
+  // ---- a siege that is closed and continued ----
+  keep(at) { return this.list.map((b) => ({ x: r3(b.position.x), z: r3(b.position.z), yaw: r3(b.yaw), hp: r3(b.hp / b.maxHp), built: r3(b.built), done: b.done, crew: b.done ? -1 : at.indexOf(b.crew) })); }
+  restore(list, squads) { for (const o of (list || []).slice(0, MAX)) { if (!Number.isFinite(o.x) || !Number.isFinite(o.z)) continue; const b = this.make(o.x, o.z, o.yaw || 0); b.hp = min(1, max(0.02, o.hp || 0)) * b.maxHp; b.built = o.done ? 1 : min(0.99, max(0, o.built || 0)); b.done = !!o.done; b.untouchable = !b.done; b.crew = squads[o.crew] || null; } }
   finish(b) { b.done = true; b.untouchable = false; b.built = 1; this.army.sound('build', b.position, 0.5); this.army.puff('buildDust', b.position, 1); for (const u of this.army.units) if (u.work && u.work.t === b) { u.work = null; u.gain(6); } }
   remove(b) { const i = this.list.indexOf(b); if (i >= 0) this.list.splice(i, 1); this.game.defenders.remove(b); }
   bite(b) { const c = cos(b.yaw), s = sin(b.yaw); for (const e of [...(this.game.enemies.queryRadius(b.position.x, b.position.z, 3, foes) || foes)]) { if (!e.alive || e.fly > 0 || Math.abs(e.position.y - b.position.y) > 2) continue; const dx = e.position.x - b.position.x, dz = e.position.z - b.position.z, lx = dx * c - dz * s, lz = dx * s + dz * c; if (Math.abs(lx) > 1.7 + e.radius || Math.abs(lz) > 1.1 + e.radius) continue; this.game.enemies.applyStatus(e, 'snag', { duration: 0.4, factor: e.big ? 0.75 : 0.45 }); if (this.game.time - (e.stakeT || -9) > 1.1) { e.stakeT = this.game.time; _p.set(e.position.x, e.position.y + 0.8, e.position.z); this.game.damage.applyDamage(e, 7 * this.game.mods.mul('trap.damage'), b, { type: 'pierce', point: _p }); if (b.alive && e.big) this.game.damage.applyDamage(b, 40, e, { type: 'blunt', point: _p }); if (!b.alive) return; } } }

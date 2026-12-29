@@ -111,6 +111,9 @@ export function createWorks(game, garrison, towers) {
 
   return {
     crews, hire, pourOil: pour, oilStatus: status, oil,
+    // ---- a siege that is closed and continued
+    keep: () => ({ crews: crews.map((c) => ({ speed: c.levels.speed, paid: c.invested, done: Math.round(c.repaired) })), oil: Math.max(0, Math.round(oil.cd * 10) / 10), scalded: oil.source.kills }),
+    restore(o) { for (const q of o.crews || []) { const c = hire(); c.levels.speed = clamp(Math.floor(q.speed) || 0, 0, c.def.tracks.speed.values.length - 1); c.invested = q.paid || c.invested; c.repaired = q.done || 0; } oil.cd = Math.max(0, o.oil || 0); oil.source.kills = o.scalded || 0; },
     upgradeCrew(c, track) { const d = c.def.tracks[track]; if (!d || c.levels[track] >= d.values.length - 1) return false; c.invested += d.cost[c.levels[track]]; c.levels[track]++; for (const m of c.members) if (m.alive) game.fx.spawn('embers', _p.copy(m.position).setY(m.position.y + 1.6), { scale: 0.6 }); bus.emit(EV.STRUCT_UPGRADED, { structure: c, track, level: c.levels[track] }); return true; },
     fixedUpdate(h) { time += h; for (let i = 0; i < crews.length; i++) stepCrew(crews[i], h, i); const S = game.defense.structures; for (let i = S.length - 1; i >= 0; i--) if (S[i].kind === 'trap' && S[i].alive && S[i].build >= 1) stepSpikes(S[i], h); stepOil(h); },
     update() { for (const c of crews) for (const m of c.members) drawMason(m); spouts.visible = game.defense.upgrades.oil > 0; },

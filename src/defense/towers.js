@@ -155,6 +155,11 @@ export function createTowers(game, dmg, garrison) {
   }
   game.audio.define?.('smite', (k) => { const d = k.buf(2.4); k.modes(d, 0.03, [[523, 0.5, 0.5], [785, 0.42, 0.42], [1047, 0.3, 0.3], [1319, 0.24, 0.2], [2093, 0.12, 0.12]], 0.6, 0.004); k.burst(d, { at: 0, dur: 0.5, type: 'bp', f0: 3200, f1: 900, q: 0.8, g: 0.5, a: 0.004, decay: 0.12 }); k.tone(d, { at: 0, dur: 0.5, f0: 150, f1: 62, g: 0.5, a: 0.003, decay: 0.14 }); return k.finish(d, 0.85); }, { gain: 0.5, gap: 0.08, variants: 1, ref: 26, reverb: 0.5 });
 
+  const r3 = (v) => Math.round(v * 1e3) / 1e3;
+  function again(s, o) {
+    s.build = 1; s.tracks.forEach((k, i) => { s.levels[k] = s.lv[i] = clamp(Math.floor(o.lv?.[i]) || 0, 0, s.def.tracks[k].values.length - 1); }); if (s.men) syncMen(s); s.kills = o.kills || 0; s.shots = o.shots || 0; s.invested = o.paid || s.invested; if (s.def.uses) s.uses = clamp(Math.floor(o.uses) || 1, 1, s.def.uses); if (s.mage && o.cds) ['lightning', 'frost', 'meteor'].forEach((k, i) => { s.mage.cds[k] = Math.max(0, o.cds[i] || 0); });
+    const f = clamp(Number(o.hp) || 0.01, 0.01, 1); s.hp = f * s.maxHp; wound(s); if (s.kind === 'tower') setBurning(s, f < 0.35); bus.emit(EV.STRUCT_PLACED, { structure: s });
+  }
   const T = {
     structures, rigs, toWorld, toLocal, muzzle, blessing,
     // models a researched structure ahead of time; `now` finishes it at once
@@ -168,13 +173,17 @@ export function createTowers(game, dmg, garrison) {
       const h = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => game.world.heightAt(x + a * d.radius * 0.8, z + b * d.radius * 0.8)); if (Math.max(...h) - Math.min(...h) > (type === 'spikes' ? 2.2 : 2.6)) return { ok: false, reason: 'The ground is too steep' };
       if (type !== 'spikes') { const e = game.enemies.nearest(x, z, d.radius + 2.5); if (e) return { ok: false, reason: 'The enemy is standing there' }; } return { ok: true };
     },
-    place(type, pos, yaw = 0) {
+    // from = a tower written down by keep(): it simply stands there again, with its levels, wounds and record
+    place(type, pos, yaw = 0, from = null) {
       if (!rigs[type]) T.prepare(type, true); const d = STRUCTURES[type], y = game.world.heightAt(pos.x, pos.z), row = dmg.alloc(), seed = Math.random(), position = new THREE.Vector3(pos.x, y, pos.z), slot = rigs[type].alloc(position, yaw, row, seed); if (slot < 0) { dmg.free(row); return null; }
       const s = { uid: nextId(), kind: d.category === 'trap' ? 'trap' : 'tower', type, team: 'defender', def: d, name: d.name, position, yaw, radius: d.radius, height: d.height, hp: T.maxHpOf(type), maxHp: T.maxHpOf(type), armor: 0, alive: true, levels: d.tracks ? Object.fromEntries(Object.keys(d.tracks).map((k) => [k, 0])) : {}, tracks: d.tracks ? Object.keys(d.tracks) : [], lv: [0, 0, 0], cd: 0.6, kills: 0, shots: 0, invested: d.cost, build: 0, slot, row, seed, scan: Math.random() * 0.3, target: null, targets: [], men: null, burn: null, dead: 0, sell: 0, lastHit: -99, uses: d.uses || 0, bt: 0 };
       if (type === 'archer' || type === 'cannon' || type === 'ballista') { s.men = []; syncMen(s); } if (type === 'beacon') { s.glow = 0; s.aura = s.fire = null; } if (type === 'cannon' || type === 'ballista') s.gun = { yaw: 0, pitch: 0.1, wantYaw: 0, wantPitch: 0.12, recoil: 0, vel: 0, fuse: 0, draw: 0 }; if (type === 'mage') s.mage = { cds: { lightning: 0, frost: 0, meteor: 0 }, charge: 0, wantCharge: 0, color: [...SPELL_COLOR.idle], want: SPELL_COLOR.idle, busy: 0 };
       s.onDamage = (a, src, info) => onDamage(s, a, src, info); s.onDeath = () => collapse(s); s.onHeal = () => { wound(s); dmg.shrink(s.row, 0.985); if (s.hp / s.maxHp >= 0.35) setBurning(s, false); }; s.aimPoint = (o) => o.set(position.x, position.y + (s.kind === 'trap' ? 0.8 : s.height * 0.55), position.z);
-      rigs[type].state.setXYZW(slot, 0, 0, seed, 0); structures.push(s); game.audio.play('build', position, { volume: 0.8 }); game.fx.spawn('buildDust', position.clone(), { scale: d.radius / 2.5 }); bus.emit(EV.STRUCT_PLACED, { structure: s }); bus.emit(EV.NAV_DIRTY, {}); return s;
+      rigs[type].state.setXYZW(slot, 0, 0, seed, 0); structures.push(s); if (from) { again(s, from); return s; } game.audio.play('build', position, { volume: 0.8 }); game.fx.spawn('buildDust', position.clone(), { scale: d.radius / 2.5 }); bus.emit(EV.STRUCT_PLACED, { structure: s }); bus.emit(EV.NAV_DIRTY, {}); return s;
     },
+    // ---- a siege that is closed and continued
+    keep: () => structures.filter((s) => s.alive).map((s) => ({ t: s.type, x: r3(s.position.x), z: r3(s.position.z), yaw: r3(s.yaw), hp: r3(s.hp / s.maxHp), lv: s.tracks.map((k) => s.levels[k]), kills: s.kills, shots: s.shots, paid: s.invested, uses: s.uses, cds: s.mage ? [s.mage.cds.lightning, s.mage.cds.frost, s.mage.cds.meteor].map(r3) : undefined })),
+    restore(list) { for (const o of list || []) if (STRUCTURES[o.t] && STRUCTURES[o.t].radius && Number.isFinite(o.x) && Number.isFinite(o.z)) T.place(o.t, o, Number(o.yaw) || 0, o); },
     remove(s) { const i = structures.indexOf(s); if (i < 0) return false; structures.splice(i, 1); s.alive = false; quench(s); s.sell = 1e-3; setBurning(s, false); leaving.push(s); game.fx.spawn('buildDust', s.position.clone(), { scale: 1.2 }); bus.emit(EV.NAV_DIRTY, {}); return true; },
     upgrade(s, track) {
       const d = s.def.tracks?.[track]; if (!d || !s.alive || s.levels[track] >= d.values.length - 1) return false; s.invested += d.cost[s.levels[track]]; s.levels[track]++; if (s.men) syncMen(s);

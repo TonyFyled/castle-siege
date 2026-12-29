@@ -50,10 +50,17 @@ export async function createHeroes(game) {
   // ---- a siege begins and ends
   // spells and shots take the colour of a glowing weapon, else the hero's own
   function tint(H) { const w = sys.gear(H.id).weapon; sys.glowTint = w && w.glow !== null && w.glow !== undefined ? w.glow : undefined; shot.tint.value.set(sys.tone(H)); }
-  function march() {
-    const id = sys.unlocked(chosen) ? chosen : 'warlord', H = (heroes[id] ||= new Hero(game, sys, id)); H.fig = sys.figure(id); H.fig.u && (H.fig.u.uHStage.value.w = 0); sys.dress(id); sys.id = id; sys.hero = H; sys.active = H.e; H.load(); tint(H); bus.emit(EV.HERO_SELECTED, { id }); H.enter(); ai.reset(); ai.station(); premiere = true; teach(game, sys);
+  function march({ resumed } = {}) {
+    const want = resumed?.hero && HEROES[resumed.hero.id] ? resumed.hero.id : chosen, id = sys.unlocked(want) ? want : 'warlord', H = (heroes[id] ||= new Hero(game, sys, id)); H.fig = sys.figure(id); H.fig.u && (H.fig.u.uHStage.value.w = 0); sys.dress(id); sys.id = id; sys.hero = H; sys.active = H.e; H.load(); tint(H); bus.emit(EV.HERO_SELECTED, { id }); H.enter(); ai.reset(); ai.station(); if (resumed) return; premiere = true; teach(game, sys);
   }
-  function home() { control.reset(); ai.reset(); for (const w of [...sys.wards]) w.end(); sys.wards.length = 0; if (sys.hero) sys.hero.leave(); sys.active = null; sys.hero = null; sys.glowTint = undefined; fx.clear(); slowT = 0; premiere = false; hud?.reset(); intro?.stop(); }
+  // ---- a siege that is closed and continued. Whoever lay on the ground is on his feet again, still sore
+  const r3 = (v) => Math.round(v * 1e3) / 1e3, spot = (p) => [p.x, p.y, p.z].map(r3);
+  sys.keep = () => { const H = sys.hero; return H ? { id: H.id, hp: H.down ? 0.6 : r3(H.e.hp / H.e.maxHp), ult: r3(H.ult), cd: { ...H.cd }, stat: { ...H.stat }, downs: H.downs, pos: H.down ? null : spot(H.pos), yaw: r3(H.yaw), post: spot(control.on ? H.pos : ai.post), firm: control.on || !!ai.ordered } : { id: chosen }; };
+  sys.restore = (o) => {
+    const H = sys.hero, whole = (p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite); if (!H || !o || o.id !== H.id) return; H.refresh(); H.e.hp = Math.min(1, Math.max(0.05, o.hp || 0.6)) * H.e.maxHp; H.ult = Math.min(1, Math.max(0, o.ult || 0)); for (const k in H.cd) H.cd[k] = Math.max(0, o.cd?.[k] || 0); Object.assign(H.stat, o.stat); H.downs = o.downs || 0;
+    if (whole(o.post)) { ai.post.set(...o.post); ai.ordered = !!o.firm; } if (whole(o.pos)) { const [x, y, z] = o.pos; H.pos.set(x, game.paths.surfaceAt(x, z, y), z); H.yaw = o.yaw || 0; H.fig.place(H.pos.x, H.pos.y, H.pos.z, H.yaw); }
+  };
+  function home() { control.reset(); ai.reset(); for (const w of [...sys.wards]) w.end(); sys.wards.length = 0; if (sys.hero) sys.hero.leave(); sys.active = null; sys.hero = null; sys.id = chosen; sys.glowTint = undefined; fx.clear(); slowT = 0; premiere = false; hud?.reset(); intro?.stop(); }
   sys.postInit = async () => {
     hud = createHud(game, sys); page = createPage(game, sys); intro = createIntro(game, sys); guide(game); const ui = game.ui; ui.addPanel('hero', (e, kit) => heroPanel(game, sys, kit)); heroTool(game, sys); ui.addKey('KeyG', () => { if (sys.active && game.state.playing) sys.takeControl(); });
     ui.addDock({ id: 'hero', icon: 'hCrown', label: 'Hero', key: 'G', order: 20, tip: () => '<p>Fight as the hero yourself. The castle keeps working without you: towers shoot, crews repair, soldiers hold their orders.</p>', run: () => (sys.active ? sys.takeControl() : null), active: () => control.on, badge: () => (sys.active && sys.hero.data.points) || '', show: () => !!sys.active });

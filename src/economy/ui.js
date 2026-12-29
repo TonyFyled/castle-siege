@@ -92,7 +92,7 @@ export function createUI(game) {
   function setPhase(p) { root.dataset.phase = p; }
   function onState({ from, to }) {
     setPhase(to); if (to === 'menu') { userPause = false; if (menus.active && menus.active !== 'title') menus.close(); menus.open('title', { root: true }); return; } if (to === 'gameover') { menus.close(); userPause = false; ui.banner('The keep falls', '', 'dread'); return; }
-    if (from === 'menu') { if (menus.active) menus.close(); userPause = false; ui.banner('Day one', 'Raise your defences before dusk'); if (!game.manual || ui.testCoach) coach.start(); }
+    if (from === 'menu') { if (menus.active) menus.close(); userPause = false; if (game.state.continued) ui.banner(`Day ${game.state.day}`, 'Everything stands as you left it'); else { ui.banner('Day one', 'Raise your defences before dusk'); if (!game.manual || ui.testCoach) coach.start(); } }
     if (to === 'dusk') ui.banner(`Night ${game.waves.wave}`, 'Dusk falls. Man the walls.'); hud.refresh();
   }
   function onKey(e) {

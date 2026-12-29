@@ -8,6 +8,6 @@ export -f one; export F
   for h in warlord archmage ranger paladin; do for p in a b c; do echo "HERO=$h PART=$p|exp-heroes"; done; done
   for f in iron undead orc infernal; do for p in a b; do echo "FACTION=$f PART=$p|exp-factions"; done; done
   for h in archmage ranger paladin lords; do echo "HERO=$h|exp-gear"; done; for p in powers studies deeds; do echo "PART=$p|exp-powers"; done
-  for p in weather kingdom army rules; do echo "PART=$p|events"; done; for p in a c; do echo "PART=$p|heroes-edge"; done
+  for p in weather kingdom army rules; do echo "PART=$p|events"; done; for p in a c; do echo "PART=$p|heroes-edge"; done; for p in a b c d; do echo "PART=$p|siege-save"; done
   for t in exp-sounds exp-legion exp-together exp-army exp-army2 exp-weather exp-lessons exp-perf crowd stairs sortie towers2 barrier paths_random fault events-run army army-input progress progress-save progress-world progress-ui progress-run heroes-core heroes-abilities factions_traits factions_reset factions_leaders factions_codex shared shared2 panel2; do echo "A=1|$t"; done
   echo "TAG=_f PAGES=title,barracks,realm,armoury,codex,heroes,events,pause|exp-pages"; } | grep -E "${2:-.}" | xargs -d '\n' -P 3 -I{} bash -c 'L="{}"; one "${L%%|*}" "${L##*|}"'

@@ -64,11 +64,12 @@ export function createLedger(game) {
         eco.addGold(killReward(enemy.def.gold, game.waves.wave) + (enemy.boss ? bossBonus(game.waves.wave) : 0), enemy.boss ? 'boss' : 'kill');
       });
       // a well-kept treasury earns interest every morning, up to a limit the storehouses set
-      bus.on(EV.DAY, () => { const r = mods.add('gold.interest'); if (r > 0 && game.state.playing && game.waves.wave > 0) { const n = Math.min(eco.gold * r, 40 + mods.add('gold.interestCap')); if (n >= 1) { const g = eco.addGold(n, 'interest'); if (g) game.ui?.toast?.(`The treasury earned ${g} gold in interest`, 'good'); } } });
+      bus.on(EV.DAY, ({ resumed }) => { const r = mods.add('gold.interest'); if (!resumed && r > 0 && game.state.playing && game.waves.wave > 0) { const n = Math.min(eco.gold * r, 40 + mods.add('gold.interestCap')); if (n >= 1) { const g = eco.addGold(n, 'interest'); if (g) game.ui?.toast?.(`The treasury earned ${g} gold in interest`, 'good'); } } });
       bus.on(EV.STRUCT_PLACED, () => { if (game.state.playing) stats.built++; });
     },
     // a new siege: the purse, plus whatever the realm has saved up
     begin() { const x = Math.round(mods.add('gold.start')); if (x > 0) { eco.gold += x; bus.emit(EV.GOLD, { gold: eco.gold, delta: x, reason: 'start' }); } },
+    restore(s) { eco.gold = Math.max(0, Math.round(s.gold) || 0); for (const k in stats) stats[k] = Math.max(0, s.stats?.[k] || 0); bus.emit(EV.GOLD, { gold: eco.gold, delta: 0, reason: 'reset' }); },
     reset() { eco.gold = START_GOLD; for (const k in stats) stats[k] = 0; bus.emit(EV.GOLD, { gold: eco.gold, delta: 0, reason: 'reset' }); },
   };
   return eco;

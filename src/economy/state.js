@@ -10,27 +10,35 @@ const ORDER = new Set(['menu', 'day', 'dusk', 'night', 'dawn', 'gameover']);
 export function createState(game) {
   const { bus } = game;
   let fallT = -1;                                    // wall-clock seconds since the keep fell, -1 = not falling
-  let cinematicPending = false, run = false;
+  let cinematicPending = false, run = false, back = false;   // back = a siege that was closed goes on
   const endRun = (reason) => { if (!run) return; run = false; bus.emit(EV.RUN_ENDED, { reason, nights: game.economy.stats.nights, stats: { ...game.economy.stats } }); };
   const state = {
-    phase: 'menu', time: 0, day: 1,
+    phase: 'menu', time: 0, day: 1, continued: false,
     get building() { return state.phase === 'day' || state.phase === 'dusk' || state.phase === 'dawn'; },
     get playing() { return state.phase !== 'menu' && state.phase !== 'gameover'; },
     set(to) {
       if (!ORDER.has(to)) throw new Error('Unknown phase ' + to);
       const from = state.phase; if (from === to) return;
       state.phase = to; state.time = 0; bus.emit(EV.STATE, { from, to });
-      if (to === 'day') bus.emit(EV.DAY, { day: state.day }); else if (to === 'night') bus.emit(EV.NIGHT, { night: game.waves.wave });
+      if (to === 'day') { const resumed = back; back = false; bus.emit(EV.DAY, { day: state.day, resumed }); } else if (to === 'night') bus.emit(EV.NIGHT, { night: game.waves.wave });
     },
     startGame() {
+      if (state.phase !== 'menu') return; game.progress?.siege?.replace();
+      cinematicPending = false; run = true; state.continued = false; bus.emit(EV.RUN_START, {}); game.economy.begin(); state.set('day');
+      const cam = game.cameraCtl; if (cam && !cam.free) cam.setMode('strategic');
+    },
+    // goes on with a siege that was written down (progress/siege.js). fill(saved) puts everything back while the phase is still 'menu'.
+    // Written at dawn (fresh), its morning has not begun yet and pays interest, wages and events as usual; written by day, all that is done already
+    continueGame(saved, fill) {
       if (state.phase !== 'menu') return;
-      cinematicPending = false; run = true; bus.emit(EV.RUN_START, {}); game.economy.begin(); state.set('day');
+      cinematicPending = false; run = state.continued = true; bus.emit(EV.RUN_START, { resumed: saved }); fill(saved); state.day = saved.day; back = !saved.fresh; state.set('day');
       const cam = game.cameraCtl; if (cam && !cam.free) cam.setMode('strategic');
     },
     get running() { return run; },
     restart() { endRun('abandoned'); game.reset(); state.startGame(); },
-    toMenu() {
-      const from = state.phase; endRun('abandoned'); game.reset(); state.phase = 'menu'; state.time = 0;
+    // a siege that is written down waits behind the title; without that, leaving ends it
+    toMenu(reason = null) {
+      const from = state.phase; endRun(reason || (game.progress?.siege?.leave() ? 'paused' : 'abandoned')); game.reset(); state.phase = 'menu'; state.time = 0;
       bus.emit(EV.STATE, { from, to: 'menu' }); cinematicPending = true;
     },
     // the keep has fallen: slow the world, let the collapse play, then show the chronicle.
@@ -52,7 +60,7 @@ export function createState(game) {
         if (fallT >= FALL_TIME) { fallT = -1; if (game.ui.showGameOver) game.ui.showGameOver(); }
       }
     },
-    reset() { run = false; state.phase = 'menu'; state.time = 0; state.day = 1; fallT = -1; game.timeScale = 1; game.speed = 1; },
+    reset() { run = back = state.continued = false; state.phase = 'menu'; state.time = 0; state.day = 1; fallT = -1; game.timeScale = 1; game.speed = 1; },
   };
   return state;
 }

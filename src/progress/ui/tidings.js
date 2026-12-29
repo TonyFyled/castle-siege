@@ -26,7 +26,7 @@ export function createTidings(game, P, save, ui, go) {
       else if (kind === 'item') { if (!game.state.running && ui.page) return; const it = d.item; card(`item r${it.r}`, it.icon, it.name, `${RARITY[it.r]} ${SLOT_NAME[it.slot].toLowerCase()}. ${d.why}.`, null, 7000 + it.r * 900); if (it.r >= 3) game.audio?.play('relicSet', null, { volume: 0.5, pitch: 1.2 }); else game.audio?.play('coin', null, { volume: 0.5 }); ui.lesson('progress-item', 'Something was lying on the field. The armoury holds it: press I.', () => document.querySelector('.d-armoury'), { when: () => game.state.building }); }
       else if (kind === 'relic') { found.push(d.relic.id); const c = card('relic', d.relic.icon, d.relic.name, `A relic. ${d.why}.`, null, 9000); c.style.setProperty('--g', hex(d.relic.look.glow)); game.audio?.play('relicSet', null, { volume: 0.9 }); if (game.state.playing) ui.banner(d.relic.name, 'A relic is yours'); }
       else if (kind === 'open') { card('deed', d.icon || 'quill', d.name, 'Sealed, and yours.'); game.audio?.play('sealPress', null, { volume: 0.8 }); }
-      else if (kind === 'ended') { fill(d.run, d.reason); purse = null; medals.clear(); if (d.reason !== 'defeat' && (d.run.renown > 0 || d.run.nights)) closing = d.run; }
+      else if (kind === 'ended') { fill(d.run, d.reason); purse = null; medals.clear(); if (d.reason === 'abandoned' && (d.run.renown > 0 || d.run.nights)) closing = d.run; }
     },
     update(dt) {
       // a siege that was left is told once the new page (title or next siege) stands

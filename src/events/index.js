@@ -51,12 +51,21 @@ export async function createEvents(game) {
     forecast() { if (!plan || plan.n !== coming()) return []; const out = []; for (const s of plan.sky) if (!s.done) out.push({ id: s.id, name: BOOK[s.id].name, icon: BOOK[s.id].icon, text: BOOK[s.id].omen }); if (plan.quake && !plan.quake.done) out.push({ id: 'quake', name: 'Restless earth', icon: BOOK.quake.icon, text: BOOK.quake.omen }); return out; },
     // the odds as they stand for night n, as plain numbers (guide page, tests, balance)
     odds(n = coming()) { const f = freq(), out = { sky: n < 2 ? 0 : clamp((n === 2 ? 0.35 : 0.46) * f, 0, 0.8), rare: n < 6 ? 0 : clamp((0.12 + dry * 0.035) * f, 0, 0.5), day: n < 2 ? 0 : clamp((n === 2 ? 0.5 : 0.62) * f, 0, 0.9), quake: n < BOOK.quake.from || !ready('quake', n) ? 0 : clamp(0.1 * f, 0, 0.25) }; return out; },
+    // ---- a siege that is closed and continued. What has begun and not yet paid begins once more, with the same dice; a caravan that has unloaded is gone
+    keep(fresh) {
+      const again = fresh ? [] : active.filter((e) => e.data.stage !== 'market'), last = [...lastAt].filter(([id]) => !again.some((e) => e.id === id)), log = [...active.filter((e) => !again.includes(e)).map((e) => ({ ...record(e, true, game.waves.wave + (fresh ? 0 : 1)), ...(e.data.paid ? { outcome: `${e.data.paid} gold delivered.` } : null) })), ...past].slice(0, 24), o = { seed, dry, uid: again.length ? Math.min(...again.map((e) => e.uid)) - 1 : uid, last, past: log }; if (fresh || !plan) return o;
+      const p = structuredClone(plan); for (const e of again) { const b = BOOK[e.id].group === 'sky', L = b ? p.sky : p.day; let s = L.find((q) => q.id === e.id); if (!s) L.push((s = { id: e.id })); s.done = false; s.at = dayT + 1.5; if (b) s.start = 'day'; } return { ...o, plan: p, planned, dayT, boons: [...boons.values()].map(({ effects, ...b }) => b) };
+    },
+    restore(o) {
+      if (!o) return; seed = o.seed >>> 0 || 1; dry = o.dry || 0; uid = o.uid || 0; lastAt.clear(); for (const [id, n] of o.last || []) if (BOOK[id]) lastAt.set(id, n); past.length = 0; for (const e of o.past || []) if (BOOK[e.id]) past.push(e); plan = null; planned = 0;
+      if (o.plan) { const known = (s) => !!BOOK[s.id]; plan = { n: o.plan.n, sky: (o.plan.sky || []).filter(known), day: (o.plan.day || []).filter(known), quake: o.plan.quake || null }; planned = o.planned || 0; dayT = o.dayT || 0; } for (const b of o.boons || []) if (b.id && b.mods) events.boon(b.id, b);
+    },
     planFor, fixedUpdate, update(dt, rdt) { people.update(dt); for (const p of parts) p.draw?.(dt); ui?.update(dt, rdt); },
     get parts() { return parts; }, get drawCalls() { let n = game.world.air?.drawCalls || 0; for (const p of [people, ...parts]) for (const m of p.meshes?.() || []) if (m.visible && m.count !== 0) n += m.castShadow ? 2 : 1; return n; },
     postInit() {
       parts.push(createSkies(game, events), createQuake(game, events), createKingdom(game, events, people)); for (const p of parts) Object.assign(handlers, p.handlers); people.postInit(); ui = createEventsUI(game, events);
-      bus.on(EV.RUN_START, () => { seed = game.manual ? 1 : 1 + ((Math.random() * 1e9) | 0); plan = null; planned = 0; });
-      bus.on(EV.DAY, () => { dayT = 0; for (const id of [...boons.keys()]) { boons.delete(id); mods.clear('event:after:' + id); } for (const p of parts) p.dawn?.(); for (const e of [...active]) if (e.night) finish(e, true); makePlan(); });
+      bus.on(EV.RUN_START, ({ resumed }) => { if (resumed) return; seed = game.manual ? 1 : 1 + ((Math.random() * 1e9) | 0); plan = null; planned = 0; });
+      bus.on(EV.DAY, ({ resumed }) => { if (resumed) { ui.refresh(); return; } dayT = 0; for (const id of [...boons.keys()]) { boons.delete(id); mods.clear('event:after:' + id); } for (const p of parts) p.dawn?.(); for (const e of [...active]) if (e.night) finish(e, true); makePlan(); });
       bus.on(EV.STATE, ({ to }) => { if (to === 'dusk') { nightT = 0; for (const e of [...active]) handlers[e.id].dusk?.(e); if (plan) for (const s of plan.sky) if (!s.done && s.start === 'dusk') launch(s); } else if (to === 'dawn') { for (const e of [...active]) if (e.night || e.id === 'quake') e.left = Math.min(e.left, 3); } else if (to === 'gameover') for (const e of [...active]) finish(e, false); });
     },
     reset() { while (active.length) finish(active[active.length - 1], false, true); mods.clearGroup('event:'); boons.clear(); past.length = 0; lastAt.clear(); plan = null; planned = 0; dry = 0; uid = 0; dayT = nightT = 0; people.reset(); for (const p of parts) p.reset?.(); ui?.reset(); },
@@ -80,8 +89,9 @@ export async function createEvents(game) {
   function launch(s) { s.done = true; events.trigger(s.id, { mild: s.mild || 1 }); }
 
   // ---- running -----------------------------------------------------------------
+  const record = (e, survived, night) => ({ id: e.id, name: e.name, icon: e.icon, night, outcome: e.outcome || (survived ? BOOK[e.id].group === 'day' ? 'It is over.' : 'Weathered.' : 'Cut short.') });
   function finish(e, survived, hard = false) {
-    const i = active.indexOf(e); if (i < 0) return; active.splice(i, 1); e.over = true; e.survived = survived; e.choices = null; mods.clear('event:' + e.id); handlers[e.id].stop(e, hard); past.unshift({ id: e.id, name: e.name, icon: e.icon, night: coming() - (game.state.phase === 'day' ? 1 : 0), outcome: e.outcome || (survived ? BOOK[e.id].group === 'day' ? 'It is over.' : 'Weathered.' : 'Cut short.') }); if (past.length > 24) past.pop();
+    const i = active.indexOf(e); if (i < 0) return; active.splice(i, 1); e.over = true; e.survived = survived; e.choices = null; mods.clear('event:' + e.id); handlers[e.id].stop(e, hard); past.unshift(record(e, survived, coming() - (game.state.phase === 'day' ? 1 : 0))); if (past.length > 24) past.pop();
     if (!hard) { bus.emit(EV.EVENT_END, { event: e }); ui?.farewell(e); }
   }
   function fixedUpdate(h) {

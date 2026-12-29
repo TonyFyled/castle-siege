@@ -25,6 +25,8 @@ export function createRubble(game, cap = 760, mounds = 25) {
     mesh, mound, stones: st,
     initMound(i, wall) { moundM[i] = { x: wall.def.x, z: wall.def.z, y: wall.position.y, yaw: wall.def.yaw, c: Math.cos(wall.def.yaw), s: Math.sin(wall.def.yaw), kx: wall.kx || 1, ky: wall.ky || 1 }; },
     setMound(i, h) { moundT[i] = h; },
+    // a breach that was there before: the mound lies at its height at once, with some of its stones
+    lay(i, h) { moundH[i] = moundT[i] = h; R._writeMound(i); const m = moundM[i]; for (let k = 0; k < 12 * h; k++) { const u = rand(-3, 3), v = rand(-3.6, 3.6), x = m.x + u * m.c + v * m.s, z = m.z - u * m.s + v * m.c; R.spawn(i, x, ground(x, z) + 0.3, z, 0, 0, 0, rand(0.3, 0.85)); } },
     // extra walkable height of the breach mounds at a world position
     heightAt(x, z) { let h = 0; for (let i = 0; i < moundM.length; i++) { if (moundH[i] < 0.02) continue; const m = moundM[i], dx = x - m.x, dz = z - m.z; if (dx * dx + dz * dz > 60 * m.kx * m.kx) continue; h = Math.max(h, moundShape((dx * m.c - dz * m.s) / m.kx, ((dx * m.s + dz * m.c) / m.kx) * (m.kx > 1 ? 1.45 : 1)) * MOUND.h * m.ky * moundH[i]); } return h; },
     spawn(owner, x, y, z, vx, vy, vz, size, ttl = 0) {

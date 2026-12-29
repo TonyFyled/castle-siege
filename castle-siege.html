@@ -21710,6 +21710,26 @@ uniform float uOk; varying vec2 vQ; void main(){ float r=length(vQ),a=atan(vQ.x,
       k.tone(d, { at: 0, dur: 0.5, f0: 150, f1: 62, g: 0.5, a: 3e-3, decay: 0.14 });
       return k.finish(d, 0.85);
     }, { gain: 0.5, gap: 0.08, variants: 1, ref: 26, reverb: 0.5 });
+    const r33 = (v4) => Math.round(v4 * 1e3) / 1e3;
+    function again(s2, o) {
+      s2.build = 1;
+      s2.tracks.forEach((k, i) => {
+        s2.levels[k] = s2.lv[i] = clamp(Math.floor(o.lv?.[i]) || 0, 0, s2.def.tracks[k].values.length - 1);
+      });
+      if (s2.men) syncMen(s2);
+      s2.kills = o.kills || 0;
+      s2.shots = o.shots || 0;
+      s2.invested = o.paid || s2.invested;
+      if (s2.def.uses) s2.uses = clamp(Math.floor(o.uses) || 1, 1, s2.def.uses);
+      if (s2.mage && o.cds) ["lightning", "frost", "meteor"].forEach((k, i) => {
+        s2.mage.cds[k] = Math.max(0, o.cds[i] || 0);
+      });
+      const f3 = clamp(Number(o.hp) || 0.01, 0.01, 1);
+      s2.hp = f3 * s2.maxHp;
+      wound(s2);
+      if (s2.kind === "tower") setBurning(s2, f3 < 0.35);
+      bus.emit(EV.STRUCT_PLACED, { structure: s2 });
+    }
     const T4 = {
       structures,
       rigs,
@@ -21757,7 +21777,8 @@ uniform float uOk; varying vec2 vQ; void main(){ float r=length(vQ),a=atan(vQ.x,
         }
         return { ok: true };
       },
-      place(type, pos, yaw = 0) {
+      // from = a tower written down by keep(): it simply stands there again, with its levels, wounds and record
+      place(type, pos, yaw = 0, from2 = null) {
         if (!rigs[type]) T4.prepare(type, true);
         const d = STRUCTURES[type], y = game.world.heightAt(pos.x, pos.z), row = dmg.alloc(), seed = Math.random(), position = new Vector3(pos.x, y, pos.z), slot = rigs[type].alloc(position, yaw, row, seed);
         if (slot < 0) {
@@ -21785,11 +21806,20 @@ uniform float uOk; varying vec2 vQ; void main(){ float r=length(vQ),a=atan(vQ.x,
         s2.aimPoint = (o) => o.set(position.x, position.y + (s2.kind === "trap" ? 0.8 : s2.height * 0.55), position.z);
         rigs[type].state.setXYZW(slot, 0, 0, seed, 0);
         structures.push(s2);
+        if (from2) {
+          again(s2, from2);
+          return s2;
+        }
         game.audio.play("build", position, { volume: 0.8 });
         game.fx.spawn("buildDust", position.clone(), { scale: d.radius / 2.5 });
         bus.emit(EV.STRUCT_PLACED, { structure: s2 });
         bus.emit(EV.NAV_DIRTY, {});
         return s2;
+      },
+      // ---- a siege that is closed and continued
+      keep: () => structures.filter((s2) => s2.alive).map((s2) => ({ t: s2.type, x: r33(s2.position.x), z: r33(s2.position.z), yaw: r33(s2.yaw), hp: r33(s2.hp / s2.maxHp), lv: s2.tracks.map((k) => s2.levels[k]), kills: s2.kills, shots: s2.shots, paid: s2.invested, uses: s2.uses, cds: s2.mage ? [s2.mage.cds.lightning, s2.mage.cds.frost, s2.mage.cds.meteor].map(r33) : void 0 })),
+      restore(list2) {
+        for (const o of list2 || []) if (STRUCTURES[o.t] && STRUCTURES[o.t].radius && Number.isFinite(o.x) && Number.isFinite(o.z)) T4.place(o.t, o, Number(o.yaw) || 0, o);
       },
       remove(s2) {
         const i = structures.indexOf(s2);
@@ -21982,6 +22012,16 @@ uniform float uOk; varying vec2 vQ; void main(){ float r=length(vQ),a=atan(vQ.x,
       },
       setMound(i, h3) {
         moundT[i] = h3;
+      },
+      // a breach that was there before: the mound lies at its height at once, with some of its stones
+      lay(i, h3) {
+        moundH[i] = moundT[i] = h3;
+        R5._writeMound(i);
+        const m = moundM[i];
+        for (let k = 0; k < 12 * h3; k++) {
+          const u = rand(-3, 3), v4 = rand(-3.6, 3.6), x = m.x + u * m.c + v4 * m.s, z = m.z - u * m.s + v4 * m.c;
+          R5.spawn(i, x, ground3(x, z) + 0.3, z, 0, 0, 0, rand(0.3, 0.85));
+        }
       },
       // extra walkable height of the breach mounds at a world position
       heightAt(x, z) {
@@ -22774,7 +22814,61 @@ ${CHUNK_VERT.vertexPosition}`, fragment: `${extraFrag} s.P=vWPos;` };
     function after2(t, fn) {
       timers.push({ t, fn });
     }
+    const code2 = (L4) => {
+      let s2 = "";
+      for (const r of L4) s2 += r.state === 0 || r.state === 5 ? "0" : r.state === 1 ? "1" : "4";
+      return /[14]/.test(s2) ? s2 : "";
+    }, part = (t) => Math.round(t.hp / t.maxHp * 1e5) / 1e5, share = (v4) => clamp(Number(v4) || 0);
+    function stones(L4, s2, w2) {
+      if (typeof s2 === "string" && s2.length === L4.length) L4.forEach((r, i) => {
+        if (s2[i] === "4") {
+          show(r, false);
+          r.state = 4;
+        } else if (s2[i] === "1") loosen(r, w2 && w2.breached ? 0.22 : r.c.kind === "body" ? 0.16 : 0.12);
+      });
+    }
+    const keepSelf = () => ({ walls: walls.map((w2) => [part(w2), w2.breached ? 1 : 0, w2.ruin ? 1 : 0, code2(w2.recs)]), gate: [part(gate), gate.breached ? 1 : 0], keep: [part(keep), code2(keep.recs)] });
+    function restore(q) {
+      S3.refreshHp();
+      walls.forEach((w2, i) => {
+        const [f0, b, ruin, s2] = q.walls?.[i] || [1, 0, 0, ""];
+        const f3 = b ? share(f0) : Math.max(0.01, share(f0));
+        w2.hp = f3 * w2.maxHp;
+        w2.breached = !!b;
+        w2.alive = !b;
+        w2.ruin = !!(b || ruin);
+        w2.stage = b ? 3 : stageFor(f3);
+        stones(w2.recs, s2, w2);
+        dmg.set(w2.row, b ? 1 : 1 - f3, 0, 0);
+        if (w2.ruin) rubble2.lay(w2.index, b ? 1 : clamp(1 - (f3 - CLOSE_AT) / 0.35));
+      });
+      {
+        const [f0, b] = q.gate || [1, 0], f3 = b ? share(f0) : Math.max(0.01, share(f0));
+        gate.hp = f3 * gate.maxHp;
+        gate.breached = !!b;
+        gate.alive = !b;
+        gate.stage = b ? 3 : stageFor(f3);
+        if (b) {
+          G7.open = G7.portT = 1;
+          for (const d of D5) if (d.side > 0) d.fall = 1.5;
+          else {
+            d.a = 1.72;
+            d.fall = 0.075;
+          }
+        }
+        syncGate(f3);
+        G7.bulge = G7.bulgeT;
+      }
+      {
+        const [f0, s2] = q.keep || [1, ""], f3 = Math.max(0.01, share(f0));
+        keep.hp = f3 * keep.maxHp;
+        stones(keep.recs, s2);
+        if (f3 < 0.9999) syncKeep(f3, false);
+      }
+    }
     const S3 = {
+      keep: keepSelf,
+      restore,
       rubble: rubble2,
       bodies,
       keepCollapse,
@@ -23748,6 +23842,18 @@ ${CHUNK_VERT.vertexPosition}`, fragment: `${extraFrag} s.P=vWPos;` };
       pourOil: pour,
       oilStatus: status,
       oil,
+      // ---- a siege that is closed and continued
+      keep: () => ({ crews: crews.map((c2) => ({ speed: c2.levels.speed, paid: c2.invested, done: Math.round(c2.repaired) })), oil: Math.max(0, Math.round(oil.cd * 10) / 10), scalded: oil.source.kills }),
+      restore(o) {
+        for (const q of o.crews || []) {
+          const c2 = hire();
+          c2.levels.speed = clamp(Math.floor(q.speed) || 0, 0, c2.def.tracks.speed.values.length - 1);
+          c2.invested = q.paid || c2.invested;
+          c2.repaired = q.done || 0;
+        }
+        oil.cd = Math.max(0, o.oil || 0);
+        oil.source.kills = o.scalded || 0;
+      },
       upgradeCrew(c2, track2) {
         const d = c2.def.tracks[track2];
         if (!d || c2.levels[track2] >= d.values.length - 1) return false;
@@ -23974,6 +24080,19 @@ ${CHUNK_VERT.vertexPosition}`, fragment: `${extraFrag} s.P=vWPos;` };
       castSpell: spells.castSpell,
       spellStatus: spells.spellStatus,
       setAuto: spells.setAuto,
+      // ---- a siege that is closed and continued: castle works first, they decide the strength of the stone
+      keep: () => ({ up: { ...defense.upgrades }, auto: { ...spells.auto }, stone: ruin.keep(), towers: towers.keep(), works: works.keep() }),
+      restore(o) {
+        for (const k in defense.upgrades) {
+          const l = Math.min(CASTLE_UPGRADES[k].values.length - 1, Math.max(0, Math.floor(o.up?.[k]) || 0));
+          if (l) defense.setCastleUpgrade(k, l);
+        }
+        for (const k in o.auto) spells.setAuto(k, o.auto[k]);
+        ruin.restore(o.stone || {});
+        towers.restore(o.towers);
+        works.restore(o.works || {});
+        game.enemies.nav.mark(true);
+      },
       works,
       barrier,
       oilStatus: works.oilStatus,
@@ -28129,7 +28248,7 @@ ${CHUNK_VERT.vertexPosition}`, fragment: `${extraFrag} s.P=vWPos;` };
   function createState(game) {
     const { bus } = game;
     let fallT = -1;
-    let cinematicPending = false, run = false;
+    let cinematicPending = false, run = false, back = false;
     const endRun = (reason) => {
       if (!run) return;
       run = false;
@@ -28139,6 +28258,7 @@ ${CHUNK_VERT.vertexPosition}`, fragment: `${extraFrag} s.P=vWPos;` };
       phase: "menu",
       time: 0,
       day: 1,
+      continued: false,
       get building() {
         return state.phase === "day" || state.phase === "dusk" || state.phase === "dawn";
       },
@@ -28152,15 +28272,34 @@ ${CHUNK_VERT.vertexPosition}`, fragment: `${extraFrag} s.P=vWPos;` };
         state.phase = to;
         state.time = 0;
         bus.emit(EV.STATE, { from: from2, to });
-        if (to === "day") bus.emit(EV.DAY, { day: state.day });
-        else if (to === "night") bus.emit(EV.NIGHT, { night: game.waves.wave });
+        if (to === "day") {
+          const resumed = back;
+          back = false;
+          bus.emit(EV.DAY, { day: state.day, resumed });
+        } else if (to === "night") bus.emit(EV.NIGHT, { night: game.waves.wave });
       },
       startGame() {
         if (state.phase !== "menu") return;
+        game.progress?.siege?.replace();
         cinematicPending = false;
         run = true;
+        state.continued = false;
         bus.emit(EV.RUN_START, {});
         game.economy.begin();
+        state.set("day");
+        const cam = game.cameraCtl;
+        if (cam && !cam.free) cam.setMode("strategic");
+      },
+      // goes on with a siege that was written down (progress/siege.js). fill(saved) puts everything back while the phase is still 'menu'.
+      // Written at dawn (fresh), its morning has not begun yet and pays interest, wages and events as usual; written by day, all that is done already
+      continueGame(saved, fill) {
+        if (state.phase !== "menu") return;
+        cinematicPending = false;
+        run = state.continued = true;
+        bus.emit(EV.RUN_START, { resumed: saved });
+        fill(saved);
+        state.day = saved.day;
+        back = !saved.fresh;
         state.set("day");
         const cam = game.cameraCtl;
         if (cam && !cam.free) cam.setMode("strategic");
@@ -28173,9 +28312,10 @@ ${CHUNK_VERT.vertexPosition}`, fragment: `${extraFrag} s.P=vWPos;` };
         game.reset();
         state.startGame();
       },
-      toMenu() {
+      // a siege that is written down waits behind the title; without that, leaving ends it
+      toMenu(reason = null) {
         const from2 = state.phase;
-        endRun("abandoned");
+        endRun(reason || (game.progress?.siege?.leave() ? "paused" : "abandoned"));
         game.reset();
         state.phase = "menu";
         state.time = 0;
@@ -28224,7 +28364,7 @@ ${CHUNK_VERT.vertexPosition}`, fragment: `${extraFrag} s.P=vWPos;` };
         }
       },
       reset() {
-        run = false;
+        run = back = state.continued = false;
         state.phase = "menu";
         state.time = 0;
         state.day = 1;
@@ -28381,9 +28521,9 @@ ${CHUNK_VERT.vertexPosition}`, fragment: `${extraFrag} s.P=vWPos;` };
           if (enemy.boss) stats3.bosses++;
           eco.addGold(killReward(enemy.def.gold, game.waves.wave) + (enemy.boss ? bossBonus(game.waves.wave) : 0), enemy.boss ? "boss" : "kill");
         });
-        bus.on(EV.DAY, () => {
+        bus.on(EV.DAY, ({ resumed }) => {
           const r = mods.add("gold.interest");
-          if (r > 0 && game.state.playing && game.waves.wave > 0) {
+          if (!resumed && r > 0 && game.state.playing && game.waves.wave > 0) {
             const n = Math.min(eco.gold * r, 40 + mods.add("gold.interestCap"));
             if (n >= 1) {
               const g = eco.addGold(n, "interest");
@@ -28402,6 +28542,11 @@ ${CHUNK_VERT.vertexPosition}`, fragment: `${extraFrag} s.P=vWPos;` };
           eco.gold += x;
           bus.emit(EV.GOLD, { gold: eco.gold, delta: x, reason: "start" });
         }
+      },
+      restore(s2) {
+        eco.gold = Math.max(0, Math.round(s2.gold) || 0);
+        for (const k in stats3) stats3[k] = Math.max(0, s2.stats?.[k] || 0);
+        bus.emit(EV.GOLD, { gold: eco.gold, delta: 0, reason: "reset" });
       },
       reset() {
         eco.gold = START_GOLD;
@@ -35787,16 +35932,21 @@ vec4 fcCell(vec3 O, vec3 w, float k){ vec2 u=w.y>max(w.x,w.z)?O.xz:w.z>w.x?O.xy:
   function createWaves(game) {
     const { bus } = game;
     let zeal = vigour(1);
-    const cache = /* @__PURE__ */ new Map(), queue = [], members = /* @__PURE__ */ new Set(), purged = /* @__PURE__ */ new WeakSet();
+    const cache = /* @__PURE__ */ new Map(), roads = /* @__PURE__ */ new Map(), queue = [], members = /* @__PURE__ */ new Set(), purged = /* @__PURE__ */ new WeakSet();
     let seed = 1, cur = null, t = 0, endT = 0, idleT = 0, stallT = 0, pollT = 0, musicT = 0, warned = false, breached = false, lastSent = -1, combat = false;
     const book2 = (n) => {
       let w2 = cache.get(n);
       if (!w2) {
         const T4 = game.factions && game.factions.tactics;
-        cache.set(n, w2 = composeWave(n, seed, T4 ? T4.lanes : null));
+        cache.set(n, w2 = composeWave(n, seed, T4 ? (f3, rng2) => chosen(n, T4.lanes(f3, rng2)) : null));
       }
       return w2;
     };
+    function chosen(n, L4) {
+      const a = roads.get(n) || L4.all;
+      roads.set(n, a);
+      return { main: a[0], side: a[1], far: a[2], wide: a[3], all: a.slice() };
+    }
     const waves = {
       wave: 0,
       active: false,
@@ -35813,6 +35963,7 @@ vec4 fcCell(vec3 O, vec3 w, float k){ vec2 u=w.y>max(w.x,w.z)?O.xz:w.z>w.x?O.xy:
       startNextWave() {
         const s2 = game.state;
         if (waves.active || s2.phase === "dusk" || s2.phase === "night" || s2.phase === "gameover") return false;
+        game.progress?.siege?.write();
         waves.wave++;
         s2.set("dusk");
         game.audio?.play("bell", null, { volume: 0.8 });
@@ -35900,6 +36051,20 @@ vec4 fcCell(vec3 O, vec3 w, float k){ vec2 u=w.y>max(w.x,w.z)?O.xz:w.z>w.x?O.xy:
         A2.setMusicIntensity(clamp(v4));
       },
       bossAlive: false,
+      // ---- a siege that is closed and continued
+      keep: () => ({ wave: waves.wave, held: waves.held, seed, roads: [...roads].filter(([n]) => n > waves.wave) }),
+      restore(o) {
+        cache.clear();
+        roads.clear();
+        seed = o.seed > 0 ? Math.floor(o.seed) : 1;
+        waves.wave = Math.max(0, Math.floor(o.wave) || 0);
+        waves.held = o.held !== false;
+        for (const [n, a] of o.roads || []) if (Array.isArray(a) && a.length === LANE_IDS.length && LANE_IDS.every((l) => a.includes(l))) roads.set(n, a);
+        if (waves.wave > 0) {
+          zeal = vigour(waves.wave);
+          game.mods.set("night", { "enemy.hp": zeal.hp, "enemy.damage": zeal.damage });
+        }
+      },
       postInit() {
         bus.on(EV.WALL_BREACH, () => {
           breached = true;
@@ -35928,6 +36093,7 @@ vec4 fcCell(vec3 O, vec3 w, float k){ vec2 u=w.y>max(w.x,w.z)?O.xz:w.z>w.x?O.xy:
         queue.length = 0;
         members.clear();
         cache.clear();
+        roads.clear();
         cur = null;
         seed = game.manual ? 1 : 1 + Math.floor(Math.random() * 1e6);
       }
@@ -36813,8 +36979,8 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
         u.uBox.value = 1;
         u.uHalf.value.set(12, 12);
       } else {
-        const r3 = (e2.radius || 0.8) + (foe ? 0.35 : 0.7);
-        u.uHalf.value.set(r3, r3);
+        const r4 = (e2.radius || 0.8) + (foe ? 0.35 : 0.7);
+        u.uHalf.value.set(r4, r4);
       }
       O2.select.show();
       const r = e2.kind === "tower" ? game.defense.range(e2) : 0;
@@ -36945,6 +37111,7 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
 .title .shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(10,7,5,.93),rgba(10,7,5,.74) 27%,rgba(10,7,5,.18) 52%,transparent 68%)}.tcol{position:absolute;left:max(4.5em,6.4vw);top:0;bottom:0;width:31em;display:flex;flex-direction:column;justify-content:center}
 .wordmark{display:block;width:27em;color:#f1e2bf;fill:currentColor;overflow:visible;filter:drop-shadow(0 3px 0 #2a0b07) drop-shadow(0 6px 12px rgba(0,0,0,.6))}.strap{align-self:auto;background:none;width:auto;margin:1.5em 0 1.7em!important;font-size:1.34em;font-style:italic;color:#e6d3a9}
 .cs .grand{align-self:flex-start;flex-direction:row;padding:0;margin-left:-.7em}.grand::before{inset:1.7em 0 1.7em 3.6em;clip-path:polygon(0 0,100% 0,calc(100% - .9em) 50%,100% 100%,0 100%)}.grand:hover::before{inset:1.6em -.5em 1.6em 3.6em}.grand span{padding:0 2.4em 0 .3em}.grand b{font-size:1.62em}.grand .seal{width:7.6em;height:7.6em}
+.title-note{max-width:30em;margin:1em 0 0 .8em!important;font-size:1.04em;line-height:1.25;color:#ffd9a0}.title-note:empty{display:none}
 .mlist{display:grid;justify-items:start;gap:.12em}.title .mlist{margin:1em 0 0 .4em}.title .mlist .mlist{margin:0}
 .cs .mitem{position:relative;font-size:1.3em;padding:.24em 1.1em .28em .95em;color:var(--bone)}.mitem::before{content:"";position:absolute;left:.12em;top:50%;width:.42em;height:.42em;margin-top:-.21em;background:var(--madder-hi);transform:rotate(45deg) scale(0);transition:transform .14s}.mitem:hover::before,.mitem:focus-visible::before{transform:rotate(45deg) scale(1)}.mitem:hover{color:#fff4d8}.cs .mitem:focus-visible{outline:none;color:#fff4d8}.mitem:focus-visible span{box-shadow:0 2px 0 -1px var(--candle),0 2px 0 0 var(--candle)}.vellum .mitem:focus-visible{color:var(--rub)}.mitem small{display:block;font-size:.72em;color:var(--dim);font-style:italic;line-height:1.1}
 .board{position:relative;width:25em;padding:1.9em 2.2em 1.8em}.board.broad{width:38em}.board h2{font-weight:400;font-size:2.1em;line-height:1.05}.orn{position:relative;color:#7d6a49;height:10px;margin:.6em 0 .9em}.rule{width:100%;height:10px;display:block}.loz{position:absolute;left:50%;top:1px;width:7px;height:7px;margin-left:-4px;background:var(--madder-hi);transform:rotate(45deg)}
@@ -36967,6 +37134,8 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
 .cinehint{position:absolute;right:1.6em;bottom:1.1em;opacity:0;transition:opacity .4s;color:var(--bone);z-index:3}.cine:not([data-phase=menu]):not([data-phase=gameover]) .cinehint{opacity:.8}
 
 .paged .realm,.paged .tr,.paged .slot,.paged .rstack,.paged .controls,.paged .shelf,.paged .map,.paged .clock,.paged .rail,.paged .call,.paged .bosses,.paged .ledger,.paged .markers,.paged .coach,.paged .coachring,.paged .toasts,.paged .banner{visibility:hidden}
+@media (max-height:600px){.wordmark{width:22em}.title .strap{margin:1.1em 0 1.2em!important}}
+@media (max-height:460px){.wordmark{width:12.5em}.title .strap{margin:.6em 0 .5em!important;font-size:1.15em}.title .grand .seal{width:5.6em;height:5.6em}.title .grand::before{inset:1.1em 0 1.1em 2.8em}.title .mlist{margin-top:.3em}.title .mlist .mitem{font-size:1.16em}}
 @media (max-height:760px){.ledger{max-height:none}.ledger header p{display:none}.track{padding:.3em 0}.track p{display:none}}
 @media (prefers-reduced-motion:reduce){.cs *,.cs *::before{animation:none!important;transition-duration:.01s!important}}
 .heromode .ledger{display:none!important}
@@ -38482,14 +38651,44 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
     const begin = button("sealb grand", "Begin the siege", `${seal("castle")}<span><b>Begin the siege</b><small>Night one waits beyond the hills</small></span>`, () => M2.begin());
     const extra = h("div", { class: "mlist" });
     let gate = null;
-    page("title", h("div", { class: "title" }, h("div", { class: "shade" }), h("div", { class: "tcol" }, h("h1", { html: wordmark(["CASTLE", "SIEGE"]) }), h("p", { class: "strap" }, "Build by day. Hold the walls by night."), begin, h("nav", { class: "mlist" }, extra, item("How to play", () => M2.open("guide")), item("Settings", () => M2.open("settings"))))), "Castle Siege");
+    const siege = () => game.progress?.siege, go = button("sealb grand hide", "Continue the siege", `${seal("castle")}<span><b>Continue the siege</b><small></small></span>`, () => {
+      if (siege()?.resume()) return;
+      game.audio?.play("uiDeny");
+      refresh();
+    }), anew = item("Begin a new siege", () => M2.open("anew")), lostNote = h("p", { class: "title-note", role: "alert" });
+    anew.classList.add("hide");
+    const held = (s2) => `Day ${s2.day}. ${s2.nights ? `${num(s2.nights)} ${s2.nights === 1 ? "night" : "nights"} held, ` : ""}${num(s2.gold)} gold in the chest`;
+    function refresh() {
+      const s2 = siege()?.saved || null;
+      cls(go, "hide", !s2);
+      cls(begin, "hide", !!s2);
+      cls(anew, "hide", !s2);
+      go.toggleAttribute("data-first", !!s2);
+      begin.toggleAttribute("data-first", !s2);
+      if (s2) txt(go.querySelector("small"), held(s2));
+      txt(lostNote, siege()?.notice || "");
+      return s2;
+    }
+    page("title", h("div", { class: "title" }, h("div", { class: "shade" }), h("div", { class: "tcol" }, h("h1", { html: wordmark(["CASTLE", "SIEGE"]) }), h("p", { class: "strap" }, "Build by day. Hold the walls by night."), go, begin, lostNote, h("nav", { class: "mlist" }, anew, extra, item("How to play", () => M2.open("guide")), item("Settings", () => M2.open("settings"))))), "Castle Siege");
+    hooks.title = { onOpen: refresh };
+    const waits = h("p", { class: "note" });
+    page("anew", h("div", { class: "veil" }, h("div", { class: "plate board" }, h("h2", null, "Give up the siege?"), h("div", { class: "orn", html: RULE }), waits, h("nav", { class: "mlist" }, item("Keep it", () => M2.open("title", { root: true })), item("Begin a new siege", () => M2.begin(), "Day one. The other siege is lost")))), "Give up the siege?");
+    hooks.anew = { onOpen() {
+      const s2 = refresh();
+      txt(waits, s2 ? `One siege waits for you. ${held(s2)}. Only one can be kept.` : "No siege waits for you any more.");
+    } };
+    let leave;
     page("pause", h("div", { class: "veil" }, h("div", { class: "plate board" }, h("h2", null, "The siege waits"), h("div", { class: "orn", html: RULE }), h("nav", { class: "mlist" }, item("Resume", () => M2.close()), item("How to play", () => M2.open("guide")), item("Settings", () => M2.open("settings")), item("Start over", () => {
       M2.close();
       game.state.restart();
-    }, "Day one, empty purse"), item("Leave for the title", () => {
+    }, "Day one, empty purse"), leave = item("Leave for the title", () => {
       M2.close();
       game.state.toMenu();
-    })))), "Paused");
+    }, " ")))), "Paused");
+    hooks.pause = { onOpen() {
+      const s2 = siege(), by = game.state.phase;
+      txt(leave.querySelector("small"), !s2?.on || s2.lost ? "This siege ends here" : by === "day" || by === "dawn" ? "The siege waits for you there" : s2.saved ? "The siege waits. Tonight will be fought again" : "This siege ends here");
+    } };
     const radio = (label3, key3, opts, apply) => {
       const g = h("div", { class: "seg", role: "radiogroup", "aria-label": label3 });
       const bs = opts.map(([v4, t]) => {
@@ -38593,6 +38792,7 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
     pages.over.querySelector(".best").after(overExtra);
     const M2 = {
       pages,
+      refresh,
       get active() {
         return active;
       },
@@ -38602,7 +38802,11 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
       overExtra,
       // the title's red seal: straight into the siege, or first through a chosen page (hero selection). The page calls M.begin(true) when the player has decided
       begin(done4 = false) {
-        if (gate && !done4) return M2.open(gate);
+        if (gate && !done4) {
+          M2.open(gate);
+          back = "title";
+          return;
+        }
         M2.close();
         game.state.startGame();
       },
@@ -39177,8 +39381,11 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
       if (from2 === "menu") {
         if (menus.active) menus.close();
         userPause = false;
-        ui.banner("Day one", "Raise your defences before dusk");
-        if (!game.manual || ui.testCoach) coach.start();
+        if (game.state.continued) ui.banner(`Day ${game.state.day}`, "Everything stands as you left it");
+        else {
+          ui.banner("Day one", "Raise your defences before dusk");
+          if (!game.manual || ui.testCoach) coach.start();
+        }
       }
       if (to === "dusk") ui.banner(`Night ${game.waves.wave}`, "Dusk falls. Man the walls.");
       hud.refresh();
@@ -40599,12 +40806,21 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
       if (game.waves.wave > 1) earn(FOUND_PAY, `First met: ${facName(id)}`, "factions");
     }
     const slain = /* @__PURE__ */ new WeakSet();
+    const paid = () => {
+      const q = save.bag("siege", { run: 0, night: 0, wave: 0, bosses: 0 });
+      if (run && q.run !== run.t) Object.assign(q, { run: run.t, night: 0, wave: 0, bosses: 0 });
+      return q;
+    };
     function bossDead({ enemy, faction }) {
       if (!run || !enemy || slain.has(enemy) || game.waves.isPurged?.(enemy)) return;
       slain.add(enemy);
-      const w2 = Math.max(1, game.waves.wave), f3 = facId(faction) || facId(enemy.faction), first = run.bossWave !== w2;
+      const w2 = Math.max(1, game.waves.wave), f3 = facId(faction) || facId(enemy.faction), first = run.bossWave !== w2, q = paid();
+      run.bossN = first ? 1 : (run.bossN || 1) + 1;
       run.bossWave = w2;
       count("bosses");
+      if (q.wave === w2 && run.bossN <= q.bosses) return;
+      q.wave = w2;
+      q.bosses = run.bossN;
       if (f3) save.commit((d) => {
         (d.factions[f3] ||= { nights: 0, bosses: 0, kills: 0 }).bosses++;
       });
@@ -40624,7 +40840,15 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
       if (first) find("Spoils of the fallen", { boss: true });
       check();
     }
-    function begin() {
+    function begin({ resumed } = {}) {
+      if (resumed) {
+        const { tally: t, ...r } = structuredClone(resumed.run);
+        run = Object.assign({ t: 0, renown: 0, lines: [], items: [], relics: [], deeds: [], nights: 0, streak: 0, lost: 0, bossWave: 0, facKills: {}, events: [], difficulty: "knight", boon: null }, r, { gifted: true });
+        for (const k in tally) delete tally[k];
+        swear();
+        apply();
+        return;
+      }
       const d = D5();
       run = { t: Date.now(), renown: 0, lines: [], items: [], relics: [], deeds: [], nights: 0, streak: 0, lost: 0, bossWave: 0, facKills: {}, events: [], difficulty: difficultyOpen(d.best, difficultyById(d.difficulty)) ? d.difficulty : "knight", boon: d.boon && unlocked("start", d.boon) ? d.boon : null, gifted: false };
       for (const k in tally) delete tally[k];
@@ -40658,11 +40882,18 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
       if (held) count("held");
       if (!run.lost) count("whole");
       run.lost = 0;
+      const q = paid();
+      if (q.night >= wave) {
+        run.events.length = 0;
+        settle2(book2());
+        return;
+      }
+      q.night = wave;
       const towers = game.defense.structures.filter((s2) => s2.alive && s2.kind === "tower").length;
       if (wave >= 3 && towers <= 4) count("few");
       tally.purse = game.economy.gold;
       earn(NIGHT_PAY(wave) + (held ? HELD_PAY(wave) : 0), held ? `Night ${wave}, no wall breached` : `Night ${wave} survived`, "nights");
-      const f3 = facId(faction) || facId(game.factions?.forWave?.(wave)), df = run.difficulty, was = Math.max(...DIFFICULTIES.map((q) => D5().best[q.id] || 0));
+      const f3 = facId(faction) || facId(game.factions?.forWave?.(wave)), df = run.difficulty, was = Math.max(...DIFFICULTIES.map((q3) => D5().best[q3.id] || 0));
       save.commit((d) => {
         d.best[df] = Math.max(d.best[df] || 0, wave);
         if (f3) (d.factions[f3] ||= { nights: 0, bosses: 0, kills: 0 }).nights++;
@@ -40688,6 +40919,15 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
     function ended({ reason }) {
       if (!run) return;
       const W11 = game.waves;
+      if (reason === "paused") {
+        const r4 = run;
+        for (const k in tally) delete tally[k];
+        save.flush();
+        notes("ended", { run: r4, reason });
+        run = null;
+        K5.last = r4;
+        return;
+      }
       if (reason === "defeat" && W11.wave > run.nights && W11.total > 0) {
         const f3 = Math.min(1, W11.killed / W11.total);
         if (f3 > 0) earn(Math.max(1, NIGHT_PAY(W11.wave) * 0.5 * f3), `Stood through part of night ${W11.wave}`, "nights");
@@ -40840,6 +41080,20 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
         });
         check();
         swear();
+      },
+      // ---- a siege that is closed and continued
+      keep: () => ({ ...structuredClone(run), tally: { ...tally } }),
+      restore(r) {
+        for (const k in tally) delete tally[k];
+        Object.assign(tally, r.tally);
+      },
+      // a siege that waited and was given up for a new one
+      bury(s2) {
+        const r = s2.run, t = r.tally || {};
+        save.commit((d) => {
+          for (const k in t) if (k in d.stats && k !== "streak") d.stats[k] += Math.round(t[k]) || 0;
+          d.runs.push({ t: r.t, nights: r.nights || 0, kills: s2.stats?.kills || 0, renown: r.renown || 0, hero: s2.hero?.id || "warlord", difficulty: difficultyById(r.difficulty).id, end: "abandoned" });
+        });
       },
       flush() {
         if (run && Object.keys(tally).length) book2();
@@ -41018,6 +41272,11 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
         walk("guard", mods.add("realm.guard") > 0, a, { radius: REACH.guard, effects: { taken: 0.9 } });
         if (a && on("dragonhide")) for (const e2 of near3(a.position, REACH.dragonhide)) game.enemies.applyStatus(e2, "burn", { duration: 1.2, dps: 8, source: a });
       },
+      keep: () => ({ risen, kills }),
+      restore(o) {
+        risen = !!o?.risen;
+        kills = Math.min(5, Math.max(0, o?.kills || 0));
+      },
       reset() {
         kills = 0;
         wave = false;
@@ -41032,6 +41291,234 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
       }
     };
     return P7;
+  }
+
+  // src/progress/siege.js
+  var VERSION2 = 1;
+  var KEY3 = "cs_siege";
+  var DAMAGED2 = "cs_siege_damaged";
+  var EVERY = 5;
+  var isObj2 = (o) => !!o && typeof o === "object" && !Array.isArray(o);
+  var num2 = (v4, d = 0) => Number.isFinite(v4) ? v4 : d;
+  function createSiege(game, K5, powers, save) {
+    const { bus } = game, me = Math.random().toString(36).slice(2, 10);
+    let store = null;
+    try {
+      store = window.localStorage;
+      store.getItem(KEY3);
+    } catch {
+      store = null;
+    }
+    let on = !game.manual, state = "ok", memory2 = null, seen2, parsed = null, body2 = "", mine = false, lost = false, due = 0, beat = 0, notice = "";
+    const get = () => {
+      try {
+        return store ? store.getItem(KEY3) : null;
+      } catch {
+        return null;
+      }
+    }, writer = (raw) => (raw && raw.match(/^\{"v":\d+,"by":"([a-z0-9]+)"/) || [])[1];
+    function put(raw) {
+      if (!store) {
+        state = "none";
+        memory2 = raw;
+        return false;
+      }
+      try {
+        store.setItem(KEY3, raw);
+        state = "ok";
+        memory2 = null;
+        return true;
+      } catch {
+        state = "full";
+        memory2 = raw;
+        return false;
+      }
+    }
+    const drop = () => {
+      memory2 = null;
+      try {
+        store?.removeItem(KEY3);
+      } catch {
+      }
+    };
+    const usable = (o) => isObj2(o) && o.v <= VERSION2 && isObj2(o.siege) && isObj2(o.siege.run) && isObj2(o.siege.waves) && isObj2(o.siege.defense) && o.siege.day >= 1;
+    const read = () => {
+      const o = look2();
+      return o && o.siege.realm === save.data.founded ? o : null;
+    };
+    function look2() {
+      const raw = memory2 ?? get();
+      if (raw === seen2) return parsed;
+      seen2 = raw;
+      parsed = null;
+      if (raw) try {
+        const o = JSON.parse(raw);
+        if (usable(o)) parsed = o;
+      } catch {
+      }
+      return parsed;
+    }
+    function take(fresh) {
+      const e2 = game.economy;
+      return { realm: save.data.founded, fresh, day: fresh ? game.waves.wave + 1 : game.state.day, run: K5.keep(), gold: Math.round(e2.gold), stats: { ...e2.stats }, waves: game.waves.keep(), defense: game.defense.keep(), army: game.army.keep(), hero: game.hero.keep(), events: game.events.keep(fresh), powers: powers.keep() };
+    }
+    function write() {
+      const p2 = game.state.phase;
+      if (!on || lost || !game.state.running || !K5.run || p2 !== "day" && p2 !== "dawn") return false;
+      due = 0;
+      beat = 0;
+      if (p2 === "day" && game.state.day === 1 && !mine && !game.economy.stats.built && !game.army.used && !game.defense.crews.length) return false;
+      const raw = get(), by = writer(raw);
+      if (mine && raw && by !== me) {
+        lost = true;
+        bus.emit(EV.TOAST, { text: "A siege was begun in another window. Only that one is kept from now on.", tone: "warn" });
+        return false;
+      }
+      const b = JSON.stringify(take(p2 === "dawn"));
+      if (mine && raw && b === body2) return true;
+      body2 = b;
+      mine = true;
+      return put(`{"v":${VERSION2},"by":"${me}","at":${Date.now()},"siege":${b}}`);
+    }
+    function safely() {
+      if (game.manual) return write();
+      try {
+        return write();
+      } catch (e2) {
+        console.error("the siege could not be written down", e2);
+        return false;
+      }
+    }
+    const S3 = {
+      get on() {
+        return on;
+      },
+      set on(v4) {
+        on = !!v4;
+      },
+      get state() {
+        return state;
+      },
+      get lost() {
+        return lost;
+      },
+      get notice() {
+        return notice;
+      },
+      get text() {
+        return memory2 ?? get();
+      },
+      get saved() {
+        if (!on) return null;
+        const o = read();
+        if (!o) return null;
+        const s2 = o.siege;
+        return { day: s2.day, nights: num2(s2.stats?.nights), gold: num2(s2.gold), hero: s2.hero?.id || "warlord", at: num2(o.at) };
+      },
+      write: safely,
+      resume() {
+        const o = on && read();
+        if (!o || game.state.phase !== "menu") return false;
+        const s2 = structuredClone(o.siege);
+        notice = "";
+        try {
+          mine = true;
+          lost = false;
+          body2 = "";
+          put(memory2 ?? get().replace(/"by":"[a-z0-9]*"/, `"by":"${me}"`));
+          game.state.continueGame(s2, restore);
+          return true;
+        } catch (e2) {
+          if (game.manual && !S3.forgiving) throw e2;
+          console.error("the siege could not be continued", e2);
+          mine = false;
+          try {
+            store?.setItem(DAMAGED2, seen2);
+          } catch {
+          }
+          drop();
+          notice = "The siege that waited here could not be raised again. Your kingdom is unharmed.";
+          game.state.toMenu("paused");
+          return false;
+        }
+      },
+      // the player goes back to the title: true when the siege waits there
+      leave() {
+        if (!on || lost || !game.state.running) return false;
+        safely();
+        return mine && !!read();
+      },
+      // a new siege takes the place of the one that waited: that one is over, and goes into the chronicle
+      replace() {
+        if (!on) return;
+        const o = read();
+        notice = "";
+        if (o && !lost) {
+          try {
+            K5.bury(o.siege);
+          } catch (e2) {
+            console.error(e2);
+          }
+          drop();
+        }
+        mine = lost = false;
+        body2 = "";
+      },
+      forget() {
+        drop();
+        mine = false;
+        body2 = "";
+      },
+      listen() {
+        bus.on(EV.RUN_START, ({ resumed }) => {
+          if (!resumed) {
+            mine = lost = false;
+            body2 = "";
+          }
+          due = beat = 0;
+        });
+        bus.on(EV.RUN_ENDED, ({ reason }) => {
+          if (reason !== "paused" && mine && !lost) S3.forget();
+        });
+        bus.on(EV.STATE, ({ to }) => {
+          if (to === "dawn") safely();
+        });
+        bus.on(EV.DAY, () => {
+          due = 0.01;
+        });
+        const soon = (t) => () => {
+          if (game.state.phase === "day" || game.state.phase === "dawn") due = due > 0 ? Math.min(due, t) : t;
+        };
+        bus.on(EV.GOLD, soon(0.8));
+        bus.on(EV.EVENT_END, soon(0.4));
+        bus.on(EV.EVENT_CHOICE, soon(0.4));
+        addEventListener("pagehide", safely);
+        document.addEventListener("visibilitychange", () => {
+          if (document.hidden) safely();
+        });
+        addEventListener("storage", (e2) => {
+          if (e2.key === KEY3 || e2.key === null) game.ui?.menus?.refresh?.();
+        });
+      },
+      // real time: the player may build while the siege is paused
+      update(real) {
+        if (!on || !K5.run) return;
+        beat += real;
+        if (due > 0 && (due -= real) <= 0 || beat > EVERY) safely();
+      }
+    };
+    function restore(s2) {
+      game.defense.restore(s2.defense);
+      game.paths._rebuild();
+      game.army.restore(s2.army);
+      game.hero.restore(s2.hero);
+      game.events.restore(s2.events);
+      powers.restore(s2.powers);
+      game.economy.restore(s2);
+      game.waves.restore(s2.waves);
+      K5.restore(s2.run);
+    }
+    return S3;
   }
 
   // src/progress/heraldry.js
@@ -41448,8 +41935,8 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
     const g = isGood(key3, { add: d });
     return g ? 1 : -1;
   }
-  var num2 = (n) => Math.round(n).toLocaleString("en-US");
-  var plural = (n, one, many) => `${num2(n)} ${n === 1 ? one : many || one + "s"}`;
+  var num3 = (n) => Math.round(n).toLocaleString("en-US");
+  var plural = (n, one, many) => `${num3(n)} ${n === 1 ? one : many || one + "s"}`;
   var when = (t) => t > 1 ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "long ago";
   var span = (s2) => s2 < 3600 ? plural(Math.floor(s2 / 60), "minute") : `${plural(Math.floor(s2 / 3600), "hour")} ${Math.floor(s2 % 3600 / 60)} min`;
 
@@ -41640,9 +42127,9 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
       let buy = null;
       if (cost !== null) {
         const lack = cost - P7.renown;
-        buy = button2("sealb pg-learn", `Learn ${n.name} for ${cost} renown`, `${ui.seal(n.icon)}<span><b>${l ? `Learn level ${roman2(l + 1)}` : "Learn"}</b><small>${num2(cost)} renown</small></span>`, learn);
+        buy = button2("sealb pg-learn", `Learn ${n.name} for ${cost} renown`, `${ui.seal(n.icon)}<span><b>${l ? `Learn level ${roman2(l + 1)}` : "Learn"}</b><small>${num3(cost)} renown</small></span>`, learn);
         if (s2 !== "available") buy.setAttribute("aria-disabled", "true");
-        buy = [h3("p", { class: "pg-when" }, s2 === "locked" ? "The bough has not grown this far." : s2 === "poor" ? `${num2(lack)} renown short. A night survived brings more.` : takes === "next" ? game.state.playing ? "Counted when a siege begins: felt from the next one." : "Counted when the next siege begins." : takes === "dawn" ? "The masters work by daylight. It takes hold at dawn." : game.state.playing ? "Takes hold at once." : "Ready for the next siege."), buy];
+        buy = [h3("p", { class: "pg-when" }, s2 === "locked" ? "The bough has not grown this far." : s2 === "poor" ? `${num3(lack)} renown short. A night survived brings more.` : takes === "next" ? game.state.playing ? "Counted when a siege begins: felt from the next one." : "Counted when the next siege begins." : takes === "dawn" ? "The masters work by daylight. It takes hold at dawn." : game.state.playing ? "Takes hold at once." : "Ready for the next siege."), buy];
       }
       slip.replaceChildren(h3("div", { class: "pg-slip-in" }, h3("header", null, h3("i", { class: "pg-roundel " + n.bough + (l ? " known" : ""), html: ui.icon(n.icon) }), h3("div", null, h3("h3", null, n.name), h3("p", null, `${B.name} · ${state}`))), h3("div", { class: "pg-lv", "aria-label": `Level ${l} of ${n.max}` }, Array.from({ length: n.max }, (_, i) => h3("i", { class: i < l ? "full" : "" })), h3("span", null, `${l} of ${n.max}`)), h3("p", { class: "pg-text" }, n.text), gain, req), h3("div", { class: "pg-act" }, buy || h3("p", { class: "pg-when" }, "Nothing more to learn here. It is yours.")));
     }
@@ -41828,7 +42315,7 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
         foot2 = button2("btn", `Seal ${c2.name} for ${s2.cost} renown`, `Seal for ${s2.cost}${ui.icon("renown")}`, () => act(K5.seal(kind, c2.id)));
         if (poor) foot2.setAttribute("aria-disabled", "true");
       } else foot2 = s2.cost ? h3("span", { class: "pg-price", html: `then ${s2.cost}${ui.icon("renown")}` }) : null;
-      const cond = s2.open ? null : h3("div", { class: "pg-cond" }, h3("span", null, s2.by ? s2.text : s2.ready ? "The deed is done. It wants only your seal." : s2.need.text), !s2.by && !s2.ready && s2.need.of > 1 ? h3("i", { class: "pg-bar", role: "img", "aria-label": `${num2(Math.min(s2.need.now, s2.need.of))} of ${num2(s2.need.of)}` }, h3("i", { style: `transform:scaleX(${Math.min(1, s2.need.now / s2.need.of)})` })) : null, !s2.by && !s2.ready && s2.need.of > 1 ? h3("small", null, `${num2(Math.min(s2.need.now, s2.need.of))} of ${num2(s2.need.of)}`) : null);
+      const cond = s2.open ? null : h3("div", { class: "pg-cond" }, h3("span", null, s2.by ? s2.text : s2.ready ? "The deed is done. It wants only your seal." : s2.need.text), !s2.by && !s2.ready && s2.need.of > 1 ? h3("i", { class: "pg-bar", role: "img", "aria-label": `${num3(Math.min(s2.need.now, s2.need.of))} of ${num3(s2.need.of)}` }, h3("i", { style: `transform:scaleX(${Math.min(1, s2.need.now / s2.need.of)})` })) : null, !s2.by && !s2.ready && s2.need.of > 1 ? h3("small", null, `${num3(Math.min(s2.need.now, s2.need.of))} of ${num3(s2.need.of)}`) : null);
       const face3 = kind === "banner" ? h3("i", { class: "pg-cloth", style: `--a:#${c2.cloth.toString(16).padStart(6, "0")};--b:#${c2.trim.toString(16).padStart(6, "0")}`, html: '<svg viewBox="0 0 24 34" aria-hidden="true"><path class="a" d="M2 1h20v31l-10-6-10 6z"/><path class="b" d="M4.4 1v26.4M19.6 1v26.4M7.6 16.6v-6h1.8v1.4h1.7v-1.4h1.8v1.4h1.7v-1.4h1.8v6z"/></svg>' }) : h3("i", { class: `pg-roundel${s2.open ? " known" : ""}`, html: ui.icon(c2.icon) });
       return h3("article", { class: `pg-charter pg-is-${kind}${s2.open ? " open" : s2.ready ? " ready" : ""}${chosen ? " chosen" : ""}` }, face3, h3("div", null, h3("h4", null, c2.name), h3("p", null, c2.line), cond), h3("footer", null, foot2));
     }
@@ -41844,11 +42331,11 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
       const d = save.data, k = K5.facts(), y = el2.scrollTop, bar2 = (a, b) => h3("i", { class: "pg-bar" }, h3("i", { style: `transform:scaleX(${Math.min(1, a / b)})` }));
       const oaths = d.oaths.on.map((o) => {
         const q = OATHS.find((x) => x.id === o.id);
-        return h3("article", { class: "pg-oath" }, h3("h4", null, q.name), h3("p", null, q.line.replace("{of}", num2(q.of))), bar2(o.n, q.of), h3("footer", null, h3("small", null, `${num2(Math.min(o.n, q.of))} of ${num2(q.of)}`), h3("b", { html: `${q.pay}${ui.icon("renown")}` })));
+        return h3("article", { class: "pg-oath" }, h3("h4", null, q.name), h3("p", null, q.line.replace("{of}", num3(q.of))), bar2(o.n, q.of), h3("footer", null, h3("small", null, `${num3(Math.min(o.n, q.of))} of ${num3(q.of)}`), h3("b", { html: `${q.pay}${ui.icon("renown")}` })));
       });
       const deeds = DEEDS.map((q) => {
         const got = d.deeds[q.id], [now, of] = q.at(k);
-        return h3("article", { class: "pg-deed" + (got ? " got" : "") }, h3("i", { class: "pg-medal", html: ui.icon(q.icon) }), h3("div", null, h3("h4", null, q.name), h3("p", null, q.line), got ? h3("small", null, when(got)) : of > 1 ? h3("div", { class: "pg-way" }, bar2(now, of), h3("small", null, `${num2(Math.min(now, of))} of ${num2(of)}`)) : null), h3("b", { html: `${q.pay}${ui.icon("renown")}` }));
+        return h3("article", { class: "pg-deed" + (got ? " got" : "") }, h3("i", { class: "pg-medal", html: ui.icon(q.icon) }), h3("div", null, h3("h4", null, q.name), h3("p", null, q.line), got ? h3("small", null, when(got)) : of > 1 ? h3("div", { class: "pg-way" }, bar2(now, of), h3("small", null, `${num3(Math.min(now, of))} of ${num3(of)}`)) : null), h3("b", { html: `${q.pay}${ui.icon("renown")}` }));
       });
       el2.replaceChildren(h3("section", { class: "pg-kind" }, h3("h3", null, "Oaths", h3("small", null, d.oaths.done ? `Three at a time. ${plural(d.oaths.done, "oath")} kept so far.` : "Three at a time. A kept oath makes room for another, and they count across sieges.")), h3("div", { class: "pg-oaths" }, oaths)), h3("section", { class: "pg-kind" }, h3("h3", null, "Deeds", h3("small", null, `${Object.keys(d.deeds).length} of ${DEEDS.length} written in the book.`)), h3("div", { class: "pg-deeds" }, deeds)));
       el2.scrollTop = y;
@@ -41862,13 +42349,13 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
       const best2 = DIFFICULTIES.map((q) => [q.name, d.best[q.id] ? plural(d.best[q.id], "night") : "none"]);
       const met = Object.keys(FACTION).map((f3) => {
         const q = d.factions[f3];
-        return h3("div", { class: "pg-foe" + (q ? "" : " un") }, h3("i", { html: ui.icon(FACTION[f3][1]) }), h3("b", null, q ? FACTION[f3][0] : "Not yet seen"), h3("small", null, q ? `${plural(q.nights, "night")} survived, ${num2(q.kills)} slain, ${plural(q.bosses, "lord")} felled` : "They are out there."));
+        return h3("div", { class: "pg-foe" + (q ? "" : " un") }, h3("i", { html: ui.icon(FACTION[f3][1]) }), h3("b", null, q ? FACTION[f3][0] : "Not yet seen"), h3("small", null, q ? `${plural(q.nights, "night")} survived, ${num3(q.kills)} slain, ${plural(q.bosses, "lord")} felled` : "They are out there."));
       });
-      const runs = d.runs.length ? h3("table", null, h3("thead", null, h3("tr", null, ["Siege", "Hero", "Nights", "Slain", "Renown"].map((t) => h3("th", null, t)))), h3("tbody", null, [...d.runs].reverse().slice(0, 8).map((r) => h3("tr", null, h3("td", null, `${when(r.t).replace(/ \d{4}$/, "")}, ${DIFFICULTIES.find((q) => q.id === r.difficulty).name}`), h3("td", null, r.hero ? CHARTERS.hero.find((c2) => c2.id === r.hero).name.replace("The ", "") : ""), h3("td", null, r.nights), h3("td", null, num2(r.kills)), h3("td", null, num2(r.renown)))))) : h3("p", { class: "pg-none" }, "No siege has ended yet. The first page is still white.");
+      const runs = d.runs.length ? h3("table", null, h3("thead", null, h3("tr", null, ["Siege", "Hero", "Nights", "Slain", "Renown"].map((t) => h3("th", null, t)))), h3("tbody", null, [...d.runs].reverse().slice(0, 8).map((r) => h3("tr", null, h3("td", null, `${when(r.t).replace(/ \d{4}$/, "")}, ${DIFFICULTIES.find((q) => q.id === r.difficulty).name}`), h3("td", null, r.hero ? CHARTERS.hero.find((c2) => c2.id === r.hero).name.replace("The ", "") : ""), h3("td", null, r.nights), h3("td", null, num3(r.kills)), h3("td", null, num3(r.renown)))))) : h3("p", { class: "pg-none" }, "No siege has ended yet. The first page is still white.");
       el2.replaceChildren(
         h3("section", { class: "pg-kind" }, h3("h3", null, "Longest sieges"), dl(best2), h3("h3", null, "Who came"), h3("div", { class: "pg-foes" }, met)),
-        h3("section", { class: "pg-kind" }, h3("h3", null, "The realm in numbers"), dl([["Sieges begun", num2(s2("runs"))], ["Nights survived", num2(s2("nights"))], ["Nights without a breach", num2(s2("held"))], ["Most of those in a row", num2(Math.max(d.stats.streak, K5.run ? K5.run.streak : 0))], ["Foes slain", num2(s2("kills"))], ["By the heroes themselves", num2(s2("heroKills"))], ["Bosses felled", num2(s2("bosses"))], ["Gold earned", num2(s2("gold"))], ["Works raised", num2(s2("built"))], ["Towers lost", num2(s2("towersLost"))], ["Walls and gates broken", num2(s2("breaches"))], ["Spells cast", num2(s2("spells"))], ["Soldiers recruited", num2(s2("recruited"))], ["Soldiers fallen", num2(s2("fallen"))], ["Pieces found", num2(s2("items"))], ["Time on the walls", span(s2("seconds"))]])),
-        h3("section", { class: "pg-kind" }, h3("h3", null, "Where renown came from", h3("small", null, `${num2(total)} in all`)), h3("div", { class: "pg-src" }, Object.keys(SOURCE).filter((k) => d.earned[k] || k === "nights").map((k) => h3("div", null, h3("span", null, SOURCE[k]), h3("i", { class: "pg-bar" }, h3("i", { style: `transform:scaleX(${d.earned[k] / most})` })), h3("b", null, num2(d.earned[k]))))), h3("h3", null, "Last entries"), h3("div", { class: "pg-ledger" }, d.log.length ? [...d.log].reverse().slice(0, 7).map((e2) => h3("div", { class: e2.n < 0 ? "out" : "" }, h3("span", null, e2.why), h3("b", null, `${e2.n > 0 ? "+" : "−"}${num2(Math.abs(e2.n))}`))) : h3("p", { class: "pg-none" }, "Nothing written yet.")), h3("h3", null, "The last sieges"), runs)
+        h3("section", { class: "pg-kind" }, h3("h3", null, "The realm in numbers"), dl([["Sieges begun", num3(s2("runs"))], ["Nights survived", num3(s2("nights"))], ["Nights without a breach", num3(s2("held"))], ["Most of those in a row", num3(Math.max(d.stats.streak, K5.run ? K5.run.streak : 0))], ["Foes slain", num3(s2("kills"))], ["By the heroes themselves", num3(s2("heroKills"))], ["Bosses felled", num3(s2("bosses"))], ["Gold earned", num3(s2("gold"))], ["Works raised", num3(s2("built"))], ["Towers lost", num3(s2("towersLost"))], ["Walls and gates broken", num3(s2("breaches"))], ["Spells cast", num3(s2("spells"))], ["Soldiers recruited", num3(s2("recruited"))], ["Soldiers fallen", num3(s2("fallen"))], ["Pieces found", num3(s2("items"))], ["Time on the walls", span(s2("seconds"))]])),
+        h3("section", { class: "pg-kind" }, h3("h3", null, "Where renown came from", h3("small", null, `${num3(total)} in all`)), h3("div", { class: "pg-src" }, Object.keys(SOURCE).filter((k) => d.earned[k] || k === "nights").map((k) => h3("div", null, h3("span", null, SOURCE[k]), h3("i", { class: "pg-bar" }, h3("i", { style: `transform:scaleX(${d.earned[k] / most})` })), h3("b", null, num3(d.earned[k]))))), h3("h3", null, "Last entries"), h3("div", { class: "pg-ledger" }, d.log.length ? [...d.log].reverse().slice(0, 7).map((e2) => h3("div", { class: e2.n < 0 ? "out" : "" }, h3("span", null, e2.why), h3("b", null, `${e2.n > 0 ? "+" : "−"}${num3(Math.abs(e2.n))}`))) : h3("p", { class: "pg-none" }, "Nothing written yet.")), h3("h3", null, "The last sieges"), runs)
       );
     } };
   }
@@ -41884,7 +42371,7 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
         return null;
       }
     };
-    const brief = (d) => `${num2(d.renown)} renown, ${plural(Object.values(d.research).reduce((a, b) => a + b, 0), "level")} of technology, ${plural(Object.keys(d.relics).length, "relic")}, ${plural(d.items.length, "piece")} of equipment, longest siege ${plural(Math.max(0, ...Object.values(d.best)), "night")}`;
+    const brief = (d) => `${num3(d.renown)} renown, ${plural(Object.values(d.research).reduce((a, b) => a + b, 0), "level")} of technology, ${plural(Object.keys(d.relics).length, "relic")}, ${plural(d.items.length, "piece")} of equipment, longest siege ${plural(Math.max(0, ...Object.values(d.best)), "night")}`;
     const copy = button2("btn", "Copy the letter", "Copy", async () => {
       out.select();
       let ok = false;
@@ -42277,7 +42764,7 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
       return c2;
     }
     function renown({ n, why, src }) {
-      if (src === "salvage") return card("pg-coin", "renown", `+${num2(n)} renown`, why, null, 3600);
+      if (src === "salvage") return card("pg-coin", "renown", `+${num3(n)} renown`, why, null, 3600);
       if (!purse) purse = { n: 0, lines: [] };
       purse.n += n;
       purse.lines.push([why, n]);
@@ -42287,7 +42774,7 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
       const p2 = purse;
       purse = null;
       const top = [...p2.lines].sort((a, b) => (medals.has(b[0]) ? 1 : 0) - (medals.has(a[0]) ? 1 : 0)), L4 = top.slice(0, 5);
-      card("pg-coin", "renown", `+${num2(p2.n)} renown`, null, h3("ul", null, L4.map(([w2, n]) => h3("li", { class: medals.has(w2) ? "pg-won" : "" }, medals.has(w2) ? h3("i", { html: ui.icon(medals.get(w2)) }) : null, h3("span", null, w2), h3("em", null, `+${n}`))), p2.lines.length > 5 ? h3("li", null, h3("span", null, `and ${p2.lines.length - 5} more`)) : null), 5200 + L4.length * 1e3);
+      card("pg-coin", "renown", `+${num3(p2.n)} renown`, null, h3("ul", null, L4.map(([w2, n]) => h3("li", { class: medals.has(w2) ? "pg-won" : "" }, medals.has(w2) ? h3("i", { html: ui.icon(medals.get(w2)) }) : null, h3("span", null, w2), h3("em", null, `+${n}`))), p2.lines.length > 5 ? h3("li", null, h3("span", null, `and ${p2.lines.length - 5} more`)) : null), 5200 + L4.length * 1e3);
       medals.clear();
     }
     const T4 = {
@@ -42320,14 +42807,14 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
           fill(d.run, d.reason);
           purse = null;
           medals.clear();
-          if (d.reason !== "defeat" && (d.run.renown > 0 || d.run.nights)) closing = d.run;
+          if (d.reason === "abandoned" && (d.run.renown > 0 || d.run.nights)) closing = d.run;
         }
       },
       update(dt) {
         if (closing) {
           const r = closing;
           closing = null;
-          card("pg-coin", "renown", `The siege is written down: +${num2(r.renown)} renown`, `${plural(r.nights, "night")} survived.${r.items.length ? ` ${plural(r.items.length, "piece")} found.` : ""}`, null, 8e3);
+          card("pg-coin", "renown", `The siege is written down: +${num3(r.renown)} renown`, `${plural(r.nights, "night")} survived.${r.items.length ? ` ${plural(r.items.length, "piece")} found.` : ""}`, null, 8e3);
         }
         if (wait > 0 && (wait -= dt) <= 0) {
           if (purse) tellPurse();
@@ -42376,7 +42863,7 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
       const first = NODES.filter((q) => P7.research.status(q.id) === "poor").sort((a, b) => P7.research.cost(a.id) - P7.research.cost(b.id))[0];
       const hero = ready2.find(([k]) => k === "hero");
       if (hero && !hero[2].ready) return { text: `${hero[2].need.text}, and ${hero[1].name.replace("The ", "the ")} will hear of you.`, go: "charters" };
-      return first ? { text: `${num2(P7.research.cost(first.id) - P7.renown)} renown more for ${first.name}.`, go: "tree" } : { text: "The realm is as strong as it will ever be.", go: "chronicle" };
+      return first ? { text: `${num3(P7.research.cost(first.id) - P7.renown)} renown more for ${first.name}.`, go: "tree" } : { text: "The realm is as strong as it will ever be.", go: "chronicle" };
     }
     function fill(run, reason) {
       T4.recap = run;
@@ -42396,7 +42883,7 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
         const it = P7.items.all.find((q) => q.id === id);
         return h3("i", { class: `pg-face r${it.r}`, title: it.name, html: ui.icon(it.icon) });
       })].slice(0, 9);
-      box3.append(h3("div", { class: "progress-recap" }, h3("div", { class: "pg-sum" }, h3("i", { html: ui.icon("renown") }), h3("b", null, `+${num2(run.renown)}`), h3("span", null, `renown, ${num2(P7.renown)} in all`)), by.size ? h3("ul", null, [...by].map(([k, n]) => h3("li", null, h3("span", null, k), h3("em", null, `+${n}`)))) : h3("p", { class: "pg-none" }, "Survive a night, and the realm will hear of it."), loot.length ? h3("div", { class: "pg-loot" }, loot) : null, run.deeds.length ? h3("p", { class: "pg-done" }, `Written in the book: ${run.deeds.map((id) => DEEDS.find((d) => d.id === id).name).join(", ")}.`) : null, h3("div", { class: "pg-next" }, h3("span", null, g.text), button2("btn quiet", "Go to the realm", "To the realm", () => go(g.go)))));
+      box3.append(h3("div", { class: "progress-recap" }, h3("div", { class: "pg-sum" }, h3("i", { html: ui.icon("renown") }), h3("b", null, `+${num3(run.renown)}`), h3("span", null, `renown, ${num3(P7.renown)} in all`)), by.size ? h3("ul", null, [...by].map(([k, n]) => h3("li", null, h3("span", null, k), h3("em", null, `+${n}`)))) : h3("p", { class: "pg-none" }, "Survive a night, and the realm will hear of it."), loot.length ? h3("div", { class: "pg-loot" }, loot) : null, run.deeds.length ? h3("p", { class: "pg-done" }, `Written in the book: ${run.deeds.map((id) => DEEDS.find((d) => d.id === id).name).join(", ")}.`) : null, h3("div", { class: "pg-next" }, h3("span", null, g.text), button2("btn quiet", "Go to the realm", "To the realm", () => go(g.go)))));
     }
     return T4;
   }
@@ -42560,8 +43047,8 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
       const to = P7.renown;
       if (shown < 0 || jump) shown = to;
       for (const [e2, n] of purses) {
-        txt2(n, num2(shown));
-        e2.setAttribute("aria-label", `${num2(to)} renown`);
+        txt2(n, num3(shown));
+        e2.setAttribute("aria-label", `${num3(to)} renown`);
       }
     }
     function refresh() {
@@ -42645,7 +43132,7 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
               txt2(say2, r.reason);
               game.audio?.play("uiDeny", null, { volume: 0.6 });
             }
-          }), say2 = h3("small", { role: "status" }, P7.renown < s2.cost ? `${num2(s2.cost - P7.renown)} renown short.` : "The deed is done.");
+          }), say2 = h3("small", { role: "status" }, P7.renown < s2.cost ? `${num3(s2.cost - P7.renown)} renown short.` : "The deed is done.");
           if (P7.renown < s2.cost) b.setAttribute("aria-disabled", "true");
           return el2.replaceChildren(b, say2);
         }
@@ -42667,7 +43154,7 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
     function title() {
       if (doorSub) {
         const g = talk.goal();
-        doorSub.textContent = P7.renown || Object.keys(save.data.deeds).length ? `${num2(P7.renown)} renown. ${g.text}` : "Renown, technology, charters";
+        doorSub.textContent = P7.renown || Object.keys(save.data.deeds).length ? `${num3(P7.renown)} renown. ${g.text}` : "Renown, technology, charters";
       }
       const n = save.notice, s2 = save.state;
       warn.replaceChildren();
@@ -42680,7 +43167,7 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
         title();
       }) : "");
     }
-    ui.addDock({ id: "realm", icon: "renown", label: "The realm", key: "K", order: 30, tip: () => `<p>${num2(P7.renown)} renown. Technology, charters, deeds.</p>`, run: () => go(tab), badge: () => K5.waiting ? "" : P7.research.affordable() || "" });
+    ui.addDock({ id: "realm", icon: "renown", label: "The realm", key: "K", order: 30, tip: () => `<p>${num3(P7.renown)} renown. Technology, charters, deeds.</p>`, run: () => go(tab), badge: () => K5.waiting ? "" : P7.research.affordable() || "" });
     ui.addDock({ id: "armoury", icon: "iShield", label: "The armoury", key: "I", order: 40, tip: () => `<p>${plural(save.data.items.length, "piece")} of equipment, ${plural(Object.keys(save.data.relics).length, "relic")}.</p>`, run: () => go(arm, arm === "equip" ? K5.heroId() : void 0), badge: () => P7.items.fresh() || "" });
     ui.addDock({ id: "raise", icon: "rBook", label: "Raise the fallen", order: 45, show: () => powers.raisesMost > 0, tip: () => `<p>The Grimoire calls up to five of the fallen to fight for you until dawn. ${plural(powers.raisesLeft, "rising")} left tonight.</p>`, run: () => {
       const r = powers.raise();
@@ -42758,7 +43245,7 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
     const save = createSave({ onChange: () => bus.emit(EV.PROGRESS, {}), onAdopt: () => {
       K5?.adopted();
       heraldry.apply();
-    } }), K5 = createKingdom(game, save, tell2), powers = createPowers(game, K5, tell2), heraldry = createHeraldry(game, () => save.data.banner);
+    } }), K5 = createKingdom(game, save, tell2), powers = createPowers(game, K5, tell2), heraldry = createHeraldry(game, () => save.data.banner), siege = createSiege(game, K5, powers, save);
     const P7 = {
       // ---- for the other systems (CONTRACTS.md §4)
       get renown() {
@@ -42791,6 +43278,7 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
       kingdom: K5,
       memory: save,
       powers,
+      siege,
       get run() {
         return K5.run;
       },
@@ -42802,6 +43290,7 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
         realm = createRealm(game, P7, save, K5, powers, heraldry);
         K5.listen();
         powers.listen();
+        siege.listen();
         realm.listen();
         for (const [k, d] of heard.splice(0)) realm.tell(k, d);
         heraldry.apply();
@@ -42812,6 +43301,7 @@ float groundAt(vec2 p){ return texture2D(uHeight, p/${SPAN.toFixed(1)}+.5).r; }
         if (K5.run) powers.fixedUpdate(h3);
       },
       update(dt, real) {
+        siege.update(real);
         realm?.update(dt, real);
         if ((saveT += real) > 5) {
           saveT = 0;
@@ -43382,7 +43872,7 @@ void main(){ int k=int(vB.x+.5); vec2 p=vP; float r=length(p), px=max(fwidth(r),
   var _v11 = new Vector3();
   var ray = new Raycaster();
   var nd = new Vector2();
-  var KEY3 = (i) => i === 3 ? 0 : i + 7;
+  var KEY4 = (i) => i === 3 ? 0 : i + 7;
   var TEXT = { move: "Moving", defend: "Holding this ground", attack: "Attacking", hold: "Not one step", follow: "With the hero", return: "Back to the ward", retreat: "Fall back!", patrol: "On patrol" };
   var Orders = class {
     constructor(army) {
@@ -43443,12 +43933,12 @@ void main(){ int k=int(vB.x+.5); vec2 p=vP; float r=length(p), px=max(fwidth(r),
         for (const s2 of this.mine()) if (s2.group === i) s2.group = 0;
         for (const s2 of this.groups[i]) s2.group = i;
         this.army.changed();
-        this.game.ui.toast?.(this.groups[i].length ? `Group set. ${KEY3(i)} calls it.` : "Group cleared.", "info");
+        this.game.ui.toast?.(this.groups[i].length ? `Group set. ${KEY4(i)} calls it.` : "Group cleared.", "info");
         return;
       }
       const L4 = this.groups[i].filter((s2) => s2.units.length);
       if (!L4.length) {
-        this.game.economy.refuse(`That group is empty. Select men and press Shift + ${KEY3(i)}.`);
+        this.game.economy.refuse(`That group is empty. Select men and press Shift + ${KEY4(i)}.`);
         return;
       }
       const same = L4.length === this.squads.length && L4.every((s2) => this.squads.includes(s2));
@@ -44971,6 +45461,36 @@ void main(){ int k=int(vB.x+.5); vec2 p=vP; float r=length(p), px=max(fwidth(r),
       if (!best2 && this.sortie(g, c2)) return;
       this.target = best2 && this.game.paths.lineFree(c2.x, c2.z, best2.position.x, best2.position.z) ? best2 : null;
     }
+    // the order that outlasts the moment, as plain data: no chase, no errand, no flight. null = back to the ward
+    standing() {
+      let o = this.broken ? this.kept : this.order;
+      if (this.prev) o = this.prev;
+      if (!o || !o.goal || this.away) return null;
+      const t = ["hold", "patrol", "follow", "move"].includes(o.type) ? o.type : "defend", q = { type: t, goal: o.goal };
+      if (o.type === "retreat") return null;
+      if (t === "patrol") {
+        if (!o.pts) q.type = "defend";
+        else {
+          q.pts = o.pts;
+          q.i = o.i || 0;
+        }
+      }
+      if (t === "follow") {
+        q.side = o.side || 0;
+        q.rank = o.rank || 0;
+      }
+      if (t === "move" && o.queue?.length) q.queue = o.queue;
+      return q;
+    }
+    resume(o) {
+      const ok = (g) => g && (g.kind === "ground" || g.kind === "tower" || g.kind === "wall" && this.game.world.walls[g.seg]) && Number.isFinite(g.x + g.y + g.z), pts = (L4) => Array.isArray(L4) && L4.length > 1 && L4.every(ok);
+      if (!o || !ok(o.goal) || o.type === "patrol" && !pts(o.pts)) {
+        this.set("move", this.army.home(this));
+        return;
+      }
+      this.order = structuredClone(o);
+      this.place();
+    }
     here() {
       const c2 = this.center(this.army.tmp);
       return goalAt(this.game, c2.x, c2.y, c2.z, this.units[0] ? this.units[0].yaw : 0);
@@ -45661,6 +46181,7 @@ void main(){ int k=int(vB.x+.5); vec2 p=vP; float r=length(p), px=max(fwidth(r),
   var _q17 = new Quaternion();
   var _e6 = new Euler();
   var _s10 = new Vector3();
+  var r3 = (v4) => Math.round(v4 * 1e3) / 1e3;
   var Works = class {
     constructor(army) {
       this.army = army;
@@ -45850,6 +46371,21 @@ void main(){ int k=int(vB.x+.5); vec2 p=vP; float r=length(p), px=max(fwidth(r),
       this.list.push(b);
       this.game.defenders.add(b);
       return b;
+    }
+    // ---- a siege that is closed and continued ----
+    keep(at5) {
+      return this.list.map((b) => ({ x: r3(b.position.x), z: r3(b.position.z), yaw: r3(b.yaw), hp: r3(b.hp / b.maxHp), built: r3(b.built), done: b.done, crew: b.done ? -1 : at5.indexOf(b.crew) }));
+    }
+    restore(list2, squads) {
+      for (const o of (list2 || []).slice(0, MAX3)) {
+        if (!Number.isFinite(o.x) || !Number.isFinite(o.z)) continue;
+        const b = this.make(o.x, o.z, o.yaw || 0);
+        b.hp = min14(1, max13(0.02, o.hp || 0)) * b.maxHp;
+        b.built = o.done ? 1 : min14(0.99, max13(0, o.built || 0));
+        b.done = !!o.done;
+        b.untouchable = !b.done;
+        b.crew = squads[o.crew] || null;
+      }
     }
     finish(b) {
       b.done = true;
@@ -46487,6 +47023,7 @@ void main(){ int k=int(vB.x+.5); vec2 p=vP; float r=length(p), px=max(fwidth(r),
   var foes4 = [];
   var { hypot: hypot8, abs: abs12, min: min15, max: max14, random } = Math;
   var _v13 = new Vector3();
+  var r32 = (v4) => Math.round(v4 * 1e3) / 1e3;
   async function createArmy(game) {
     const { bus, mods } = game, units = [], squads = [], routes = [], last = /* @__PURE__ */ new Map();
     let slow = 0, budget2 = 0, spirit = 0, sickness = null, unpaid = 0, nightCalls = 0;
@@ -46915,6 +47452,79 @@ void main(){ int k=int(vB.x+.5); vec2 p=vP; float r=length(p), px=max(fwidth(r),
       deselect(s2) {
         if (army.selection.some((u) => u.squad === s2)) army.orders.select(army.selection.filter((u) => u.squad !== s2));
       },
+      // ---- a siege that is closed and continued: every man with his record, on the spot where he stood ----
+      keep() {
+        const L4 = squads.filter((s2) => s2.units.length && !s2.def.ally && !s2.leaving);
+        return {
+          spirit: r32(spirit),
+          unpaid,
+          kills: army.kills,
+          fallen: army.fallenCount,
+          serial: army.serial || 0,
+          rally: army.rallyPoint,
+          gear: army.gear,
+          horses: army.horses,
+          muster: army.muster.map((m) => ({ cls: m.cls, n: m.n, t: r32(m.t), total: m.total, cost: m.cost, squad: L4.indexOf(m.squad) })),
+          stakes: army.works.keep(L4),
+          squads: L4.map((s2) => ({ cls: s2.cls, name: s2.name, free: s2.free, left: s2.temporary ? r32(s2.left) : 0, form: s2.formation, wide: r32(s2.wide), mood: r32(s2.mood), mounted: s2.mounted, ride: s2.wantHorses !== false, group: s2.group, kills: s2.kills, nights: s2.nights, lost: s2.lost, strength: s2.strength, order: s2.standing(), men: s2.units.map((u) => [r32(u.xp), r32(u.hp / u.maxHp), u.kills, Math.round(u.dealt), Math.round(u.mended || 0), r32(u.position.x), r32(u.position.y), r32(u.position.z), r32(u.yaw)]) }))
+        };
+      },
+      restore(o) {
+        if (!o) return;
+        for (const c2 in army.gear) for (const k in army.gear[c2]) army.gear[c2][k] = clamp(Math.floor(o.gear?.[c2]?.[k]) || 0, 0, 3);
+        army.horses = !!o.horses;
+        if (o.squads?.length && !army.stage.R) game.jobs.flush("army");
+        const back = (o.squads || []).map((q) => {
+          if (!CLASSES3[q.cls] || !q.men?.length) return null;
+          const s2 = new Squad2(army, q.cls, String(q.name || "") || null);
+          s2.free = !!q.free;
+          if (q.left > 0) {
+            s2.temporary = true;
+            s2.left = q.left;
+          }
+          if (s2.def.forms.includes(q.form)) s2.formation = q.form;
+          s2.wide = q.wide || 1;
+          s2.wantHorses = q.ride !== false;
+          s2.mounted = !!q.mounted;
+          squads.push(s2);
+          for (const [xp, hp, kills, dealt, mended, x, y, z, yaw] of q.men) {
+            if (!Number.isFinite(x + y + z) || !army.enlist(s2, 1, { pos: { x, y, z, yaw: yaw || 0 }, xp: xp || 0, spread: 0 })) continue;
+            const u = s2.units[s2.units.length - 1];
+            u.hp = clamp(hp || 0.05, 0.05, 1) * u.maxHp;
+            u.kills = kills || 0;
+            u.dealt = dealt || 0;
+            u.mended = mended || 0;
+            u.fadeIn = 0;
+            u.lv = game.paths.levelOf(u.position.x, u.position.y, u.position.z);
+          }
+          if (!s2.units.length) {
+            squads.splice(squads.indexOf(s2), 1);
+            return null;
+          }
+          s2.mood = clamp(q.mood ?? 65, 0, 100);
+          s2.kills = q.kills || 0;
+          s2.nights = q.nights || 0;
+          s2.lost = q.lost || 0;
+          s2.strength = max14(s2.units.length, q.strength || 0);
+          if (q.group >= 1 && q.group <= 3) {
+            s2.group = q.group;
+            army.orders.groups[q.group].push(s2);
+          }
+          return s2;
+        });
+        back.forEach((s2, i) => {
+          if (s2) s2.resume(o.squads[i].order);
+        });
+        for (const m of o.muster || []) if (CLASSES3[m.cls] && m.n > 0) army.muster.push({ cls: m.cls, n: m.n, t: m.t || 0, total: m.total || 1, cost: m.cost || 0, squad: back[m.squad] || null });
+        army.works.restore(o.stakes, back);
+        spirit = clamp(o.spirit || 0, -60, 40);
+        unpaid = o.unpaid || 0;
+        army.kills = o.kills || 0;
+        army.fallenCount = o.fallen || 0;
+        army.serial = o.serial || 0;
+        army.rallyPoint = o.rally && Number.isFinite(o.rally.x) ? { ...o.rally } : null;
+        army.changed();
+      },
       // ---- loop ----
       postInit() {
         army.growth.listen();
@@ -47157,10 +47767,10 @@ void main(){ int k=int(vB.x+.5); vec2 p=vP; float r=length(p), px=max(fwidth(r),
         nightCalls = 0;
         army.changed();
       });
-      bus.on(EV.DAY, ({ day }) => {
+      bus.on(EV.DAY, ({ day, resumed }) => {
         army.changed();
         const c2 = army.upkeep;
-        if (!c2 || day <= 1) return;
+        if (!c2 || day <= 1 || resumed) return;
         const e2 = game.economy;
         if (e2.canAfford(c2)) {
           e2.spend(c2, "upkeep");
@@ -51651,7 +52261,7 @@ float hGlyph(vec2 f, float r){ float d=hSeg(f,vec2(0.,-.36),vec2(0.,.36)); float
 .hero-hd{position:absolute;left:50%;top:38%;transform:translateX(-50%);display:none;text-align:center;text-shadow:0 2px 10px #000,0 0 4px #000}.heromode .hero-hd.on{display:block}.hero-hd b{display:block;font-weight:400;font-size:2.6em;font-variant-caps:small-caps}.hero-hd p{font-size:1.15em;color:var(--bone)}.cs .hero-hd button{pointer-events:auto;margin-top:.7em}
 .hleave{position:absolute;right:14px;bottom:12px;display:none;color:var(--dim);text-align:right;line-height:1.5;text-shadow:0 1px 2px #000,0 0 4px #000}.heromode .hleave{display:block}@media(max-width:900px){.heromode .hleave,.hero-hb .nm{display:none}.hero-hb{margin-left:12em}.hero-hb-hp{width:21em;margin-top:.5em}}.hleave kbd{font:inherit;color:var(--bone);background:#1a1612;box-shadow:0 0 0 1px #4b443b;padding:0 .4em;margin-right:.35em}`;
   function createHud2(game, sys) {
-    const ui = game.ui, { h: h3, txt: txt2, html: html2, cls: cls2, sty: sty2, button: button2, tip: tip2, num: num3 } = ui.dom;
+    const ui = game.ui, { h: h3, txt: txt2, html: html2, cls: cls2, sty: sty2, button: button2, tip: tip2, num: num4 } = ui.dom;
     for (const k in ICONS3) ui.addIcon(k, ICONS3[k]);
     ui.css("heroes", CSS2);
     const ic = ui.icon, hex = (c2) => "#" + c2.toString(16).padStart(6, "0");
@@ -51681,7 +52291,7 @@ float hGlyph(vec2 f, float r){ float d=hSeg(f,vec2(0.,-.36),vec2(0.,.36)); float
     bosses.after(frame);
     const heroTip = () => {
       const H8 = sys.hero, d = H8.def, S3 = H8.stat;
-      return `<h4>${d.name}</h4><p>${d.title}</p><table><tr><th>Health</th><td class="now">${num3(H8.e.hp)} / ${num3(H8.e.maxHp)}</td></tr><tr><th>Weapon damage</th><td class="now">${num3(H8.weapon)}</td></tr><tr><th>Armour</th><td class="now">${Math.round(H8.e.armor * 100)}%</td></tr><tr><th>${H8.level < MAX_LEVEL2 ? "Experience" : "Level"}</th><td class="now">${H8.level < MAX_LEVEL2 ? `${num3(H8.data.xp)} / ${num3(xpFor(H8.level))}` : "highest"}</td></tr><tr><th>Slain this siege</th><td class="now">${num3(S3.kills)}</td></tr></table>`;
+      return `<h4>${d.name}</h4><p>${d.title}</p><table><tr><th>Health</th><td class="now">${num4(H8.e.hp)} / ${num4(H8.e.maxHp)}</td></tr><tr><th>Weapon damage</th><td class="now">${num4(H8.weapon)}</td></tr><tr><th>Armour</th><td class="now">${Math.round(H8.e.armor * 100)}%</td></tr><tr><th>${H8.level < MAX_LEVEL2 ? "Experience" : "Level"}</th><td class="now">${H8.level < MAX_LEVEL2 ? `${num4(H8.data.xp)} / ${num4(xpFor(H8.level))}` : "highest"}</td></tr><tr><th>Slain this siege</th><td class="now">${num4(S3.kills)}</td></tr></table>`;
     };
     const abilityTip = (s2) => {
       const H8 = sys.hero, a = H8.def.abilities[s2];
@@ -51752,7 +52362,7 @@ float hGlyph(vec2 f, float r){ float d=hSeg(f,vec2(0.,-.36),vec2(0.,.36)); float
           txt2(pts, H8.data.points ? `${H8.data.points} point${H8.data.points > 1 ? "s" : ""}` : "");
           cls2(pts, "hide", !H8.data.points);
           txt2(state, H8.down ? `Rises in ${Math.ceil(H8.downT / (H8.helped ? 2 : 1))} s${H8.helped ? ", helped" : ""}` : sys.ai.resting ? "Tending wounds" : sys.ai.target ? "Fighting" : H8.ult >= 1 ? "Ultimate ready" : "On guard");
-          txt2(ctl, H8.down ? `Raise · ${num3(H8.cost)} gold` : "Take control");
+          txt2(ctl, H8.down ? `Raise · ${num4(H8.cost)} gold` : "Take control");
           cls2(ctl, "poor", H8.down && !game.economy.canAfford(H8.cost));
           return;
         }
@@ -51765,7 +52375,7 @@ float hGlyph(vec2 f, float r){ float d=hSeg(f,vec2(0.,-.36),vec2(0.,.36)); float
         }
         bars(hpFill, f3);
         bars(hpLag, lagHp);
-        txt2(hpTxt, H8.down ? "" : `${num3(e2.hp)} / ${num3(e2.maxHp)}`);
+        txt2(hpTxt, H8.down ? "" : `${num4(e2.hp)} / ${num4(e2.maxHp)}`);
         bars(dodge, 1 - Math.max(0, H8.dodgeCd) / 0.85);
         woundK = Math.max(0, woundK - rdt * 1.6);
         sty2(wound, "opacity", Math.min(1, woundK + (f3 < 0.3 && !H8.down ? 0.35 + 0.15 * Math.sin(game.realTime * 5) : 0)).toFixed(2));
@@ -51785,7 +52395,7 @@ float hGlyph(vec2 f, float r){ float d=hSeg(f,vec2(0.,-.36),vec2(0.,.36)); float
           txt2(tn, t.name || t.def.name);
           bars(tfill, q);
           bars(tlag, tLag);
-          txt2(tsub, `${num3(Math.max(0, t.hp))} health${t.armor > 0.01 ? ` · ${Math.round(t.armor * 100)}% armour` : ""}${t.markT > 0 ? " · marked" : t.frostT > 0 ? " · frozen" : ""}`);
+          txt2(tsub, `${num4(Math.max(0, t.hp))} health${t.armor > 0.01 ? ` · ${Math.round(t.armor * 100)}% armour` : ""}${t.markT > 0 ? " · marked" : t.frostT > 0 ? " · frozen" : ""}`);
         }
         const L4 = sys.control.lock;
         let vis = false;
@@ -51800,7 +52410,7 @@ float hGlyph(vec2 f, float r){ float d=hSeg(f,vec2(0.,-.36),vec2(0.,.36)); float
         cls2(downed, "on", H8.down);
         if (H8.down) {
           txt2(dTxt, `${H8.def.name} rises in ${Math.ceil(H8.downT / (H8.helped ? 2 : 1))} s${H8.helped ? ", helped by friends nearby" : ""}.`);
-          txt2(dBtn, `Rise at once · ${num3(H8.cost)} gold`);
+          txt2(dBtn, `Rise at once · ${num4(H8.cost)} gold`);
           cls2(dBtn, "poor", !game.economy.canAfford(H8.cost));
         }
       },
@@ -51818,7 +52428,7 @@ float hGlyph(vec2 f, float r){ float d=hSeg(f,vec2(0.,-.36),vec2(0.,.36)); float
 
   // src/heroes/command.js
   function heroPanel(game, sys, kit2) {
-    const { h: h3, txt: txt2, cls: cls2, sty: sty2, button: button2, tip: tip2, num: num3 } = game.ui.dom, ic = game.ui.icon, H8 = sys.hero;
+    const { h: h3, txt: txt2, cls: cls2, sty: sty2, button: button2, tip: tip2, num: num4 } = game.ui.dom, ic = game.ui.icon, H8 = sys.hero;
     if (!H8) return [];
     const d = H8.def, xpF = h3("i", { class: "fill" }), row = h3("div", { class: "hero-row" });
     for (const s2 of SLOTS2) {
@@ -51843,7 +52453,7 @@ float hGlyph(vec2 f, float r){ float d=hSeg(f,vec2(0.,-.36),vec2(0.,.36)); float
       txt2(pt, H8.data.points ? `Skills · ${H8.data.points} point${H8.data.points > 1 ? "s" : ""} to spend` : "Skills and equipment");
       cls2(page, "hide", !sys.page);
     });
-    return [kit2.head(ic(d.icon), d.name, d.title), kit2.health(H8.e, "Health"), kit2.facts([["Level", () => H8.level], ["Weapon", () => num3(H8.weapon)], ["Armour", () => `${Math.round(H8.e.armor * 100)}%`], ["Now", () => H8.down ? "Down" : sys.ai.resting ? "Recovering" : sys.ai.target ? "Fighting" : "On guard"]]), h3("span", { class: "bar hero-exp" }, xpF), row, h3("p", { class: "note" }, "Right click sends the hero somewhere, or at an enemy."), ctl, page];
+    return [kit2.head(ic(d.icon), d.name, d.title), kit2.health(H8.e, "Health"), kit2.facts([["Level", () => H8.level], ["Weapon", () => num4(H8.weapon)], ["Armour", () => `${Math.round(H8.e.armor * 100)}%`], ["Now", () => H8.down ? "Down" : sys.ai.resting ? "Recovering" : sys.ai.target ? "Fighting" : "On guard"]]), h3("span", { class: "bar hero-exp" }, xpF), row, h3("p", { class: "note" }, "Right click sends the hero somewhere, or at an enemy."), ctl, page];
   }
   function heroTool(game, sys) {
     const near3 = (c2) => {
@@ -51910,7 +52520,7 @@ float hGlyph(vec2 f, float r){ float d=hSeg(f,vec2(0.,-.36),vec2(0.,.36)); float
   var LIGHT2 = { warlord: [0.55, 0.55, 0.62], archmage: [-0.6, 0.5, 0.62], ranger: [0.7, 0.42, 0.57], paladin: [0.3, 0.8, 0.52] };
   var BARS = ["Strength", "Endurance", "Magic", "Swiftness", "Command"];
   function createPage(game, sys) {
-    const ui = game.ui, { h: h3, txt: txt2, cls: cls2, sty: sty2, button: button2, tip: tip2, num: num3 } = ui.dom, P7 = game.progress;
+    const ui = game.ui, { h: h3, txt: txt2, cls: cls2, sty: sty2, button: button2, tip: tip2, num: num4 } = ui.dom, P7 = game.progress;
     let shown = sys.chosen, tab = "arts", on = false, staged = false, fig = null, turn2 = 0, spin = 0, idle = 0, drag = null, fovWas = 46, dirty = true;
     const pos = new Vector3(), look2 = new Vector3();
     ui.css("heroes-page", CSS3);
@@ -52014,7 +52624,7 @@ float hGlyph(vec2 f, float r){ float d=hSeg(f,vec2(0.,-.36),vec2(0.,.36)); float
       sty2(xp, "transform", `scaleX(${(D5.level >= MAX_LEVEL2 ? 1 : D5.xp / xpFor(D5.level)).toFixed(3)})`);
       for (const k of BARS) sty2(fills[k], "transform", `scaleX(${d.bars[k]})`);
       const gain = (g) => `+${Math.round(g * 1e3) / 10}% each level`;
-      facts.replaceChildren(...[["Health", num3(H8.e.maxHp), gain(LEVEL_GAIN.hp)], [d.basic.name, `${num3(H8.weapon)} damage`, gain(LEVEL_GAIN.damage)], ["Armour", `${Math.round(d.stats.armor * 100)}%`, "taken off every physical blow"], ["Reach", d.stats.reach.replace(/^.*, /, ""), ""]].map(([k, v4, t]) => {
+      facts.replaceChildren(...[["Health", num4(H8.e.maxHp), gain(LEVEL_GAIN.hp)], [d.basic.name, `${num4(H8.weapon)} damage`, gain(LEVEL_GAIN.damage)], ["Armour", `${Math.round(d.stats.armor * 100)}%`, "taken off every physical blow"], ["Reach", d.stats.reach.replace(/^.*, /, ""), ""]].map(([k, v4, t]) => {
         const row = h3("div", null, h3("dt", null, k), h3("dd", null, v4));
         if (t) tip2(row, () => `<p>${t}</p>`);
         return row;
@@ -53854,8 +54464,8 @@ float hGlyph(vec2 f, float r){ float d=hSeg(f,vec2(0.,-.36),vec2(0.,.36)); float
       sys.glowTint = w2 && w2.glow !== null && w2.glow !== void 0 ? w2.glow : void 0;
       shot2.tint.value.set(sys.tone(H8));
     }
-    function march() {
-      const id = sys.unlocked(chosen) ? chosen : "warlord", H8 = heroes[id] ||= new Hero(game, sys, id);
+    function march({ resumed } = {}) {
+      const want = resumed?.hero && HEROES2[resumed.hero.id] ? resumed.hero.id : chosen, id = sys.unlocked(want) ? want : "warlord", H8 = heroes[id] ||= new Hero(game, sys, id);
       H8.fig = sys.figure(id);
       H8.fig.u && (H8.fig.u.uHStage.value.w = 0);
       sys.dress(id);
@@ -53868,9 +54478,35 @@ float hGlyph(vec2 f, float r){ float d=hSeg(f,vec2(0.,-.36),vec2(0.,.36)); float
       H8.enter();
       ai.reset();
       ai.station();
+      if (resumed) return;
       premiere = true;
       teach(game, sys);
     }
+    const r33 = (v4) => Math.round(v4 * 1e3) / 1e3, spot = (p2) => [p2.x, p2.y, p2.z].map(r33);
+    sys.keep = () => {
+      const H8 = sys.hero;
+      return H8 ? { id: H8.id, hp: H8.down ? 0.6 : r33(H8.e.hp / H8.e.maxHp), ult: r33(H8.ult), cd: { ...H8.cd }, stat: { ...H8.stat }, downs: H8.downs, pos: H8.down ? null : spot(H8.pos), yaw: r33(H8.yaw), post: spot(control.on ? H8.pos : ai.post), firm: control.on || !!ai.ordered } : { id: chosen };
+    };
+    sys.restore = (o) => {
+      const H8 = sys.hero, whole = (p2) => Array.isArray(p2) && p2.length === 3 && p2.every(Number.isFinite);
+      if (!H8 || !o || o.id !== H8.id) return;
+      H8.refresh();
+      H8.e.hp = Math.min(1, Math.max(0.05, o.hp || 0.6)) * H8.e.maxHp;
+      H8.ult = Math.min(1, Math.max(0, o.ult || 0));
+      for (const k in H8.cd) H8.cd[k] = Math.max(0, o.cd?.[k] || 0);
+      Object.assign(H8.stat, o.stat);
+      H8.downs = o.downs || 0;
+      if (whole(o.post)) {
+        ai.post.set(...o.post);
+        ai.ordered = !!o.firm;
+      }
+      if (whole(o.pos)) {
+        const [x, y, z] = o.pos;
+        H8.pos.set(x, game.paths.surfaceAt(x, z, y), z);
+        H8.yaw = o.yaw || 0;
+        H8.fig.place(H8.pos.x, H8.pos.y, H8.pos.z, H8.yaw);
+      }
+    };
     function home() {
       control.reset();
       ai.reset();
@@ -53879,6 +54515,7 @@ float hGlyph(vec2 f, float r){ float d=hSeg(f,vec2(0.,-.36),vec2(0.,.36)); float
       if (sys.hero) sys.hero.leave();
       sys.active = null;
       sys.hero = null;
+      sys.id = chosen;
       sys.glowTint = void 0;
       fx.clear();
       slowT = 0;
@@ -56771,6 +57408,40 @@ float hGlyph(vec2 f, float r){ float d=hSeg(f,vec2(0.,-.36),vec2(0.,.36)); float
         const f3 = freq(), out = { sky: n < 2 ? 0 : clamp((n === 2 ? 0.35 : 0.46) * f3, 0, 0.8), rare: n < 6 ? 0 : clamp((0.12 + dry * 0.035) * f3, 0, 0.5), day: n < 2 ? 0 : clamp((n === 2 ? 0.5 : 0.62) * f3, 0, 0.9), quake: n < BOOK.quake.from || !ready2("quake", n) ? 0 : clamp(0.1 * f3, 0, 0.25) };
         return out;
       },
+      // ---- a siege that is closed and continued. What has begun and not yet paid begins once more, with the same dice; a caravan that has unloaded is gone
+      keep(fresh) {
+        const again = fresh ? [] : active.filter((e2) => e2.data.stage !== "market"), last = [...lastAt].filter(([id]) => !again.some((e2) => e2.id === id)), log2 = [...active.filter((e2) => !again.includes(e2)).map((e2) => ({ ...record(e2, true, game.waves.wave + (fresh ? 0 : 1)), ...e2.data.paid ? { outcome: `${e2.data.paid} gold delivered.` } : null })), ...past].slice(0, 24), o = { seed, dry, uid: again.length ? Math.min(...again.map((e2) => e2.uid)) - 1 : uid, last, past: log2 };
+        if (fresh || !plan) return o;
+        const p2 = structuredClone(plan);
+        for (const e2 of again) {
+          const b = BOOK[e2.id].group === "sky", L4 = b ? p2.sky : p2.day;
+          let s2 = L4.find((q) => q.id === e2.id);
+          if (!s2) L4.push(s2 = { id: e2.id });
+          s2.done = false;
+          s2.at = dayT + 1.5;
+          if (b) s2.start = "day";
+        }
+        return { ...o, plan: p2, planned, dayT, boons: [...boons.values()].map(({ effects, ...b }) => b) };
+      },
+      restore(o) {
+        if (!o) return;
+        seed = o.seed >>> 0 || 1;
+        dry = o.dry || 0;
+        uid = o.uid || 0;
+        lastAt.clear();
+        for (const [id, n] of o.last || []) if (BOOK[id]) lastAt.set(id, n);
+        past.length = 0;
+        for (const e2 of o.past || []) if (BOOK[e2.id]) past.push(e2);
+        plan = null;
+        planned = 0;
+        if (o.plan) {
+          const known = (s2) => !!BOOK[s2.id];
+          plan = { n: o.plan.n, sky: (o.plan.sky || []).filter(known), day: (o.plan.day || []).filter(known), quake: o.plan.quake || null };
+          planned = o.planned || 0;
+          dayT = o.dayT || 0;
+        }
+        for (const b of o.boons || []) if (b.id && b.mods) events.boon(b.id, b);
+      },
       planFor,
       fixedUpdate,
       update(dt, rdt) {
@@ -56791,12 +57462,17 @@ float hGlyph(vec2 f, float r){ float d=hSeg(f,vec2(0.,-.36),vec2(0.,.36)); float
         for (const p2 of parts) Object.assign(handlers, p2.handlers);
         people.postInit();
         ui = createEventsUI(game, events);
-        bus.on(EV.RUN_START, () => {
+        bus.on(EV.RUN_START, ({ resumed }) => {
+          if (resumed) return;
           seed = game.manual ? 1 : 1 + (Math.random() * 1e9 | 0);
           plan = null;
           planned = 0;
         });
-        bus.on(EV.DAY, () => {
+        bus.on(EV.DAY, ({ resumed }) => {
+          if (resumed) {
+            ui.refresh();
+            return;
+          }
           dayT = 0;
           for (const id of [...boons.keys()]) {
             boons.delete(id);
@@ -56887,6 +57563,7 @@ float hGlyph(vec2 f, float r){ float d=hSeg(f,vec2(0.,-.36),vec2(0.,.36)); float
       s2.done = true;
       events.trigger(s2.id, { mild: s2.mild || 1 });
     }
+    const record = (e2, survived, night2) => ({ id: e2.id, name: e2.name, icon: e2.icon, night: night2, outcome: e2.outcome || (survived ? BOOK[e2.id].group === "day" ? "It is over." : "Weathered." : "Cut short.") });
     function finish3(e2, survived, hard = false) {
       const i = active.indexOf(e2);
       if (i < 0) return;
@@ -56896,7 +57573,7 @@ float hGlyph(vec2 f, float r){ float d=hSeg(f,vec2(0.,-.36),vec2(0.,.36)); float
       e2.choices = null;
       mods.clear("event:" + e2.id);
       handlers[e2.id].stop(e2, hard);
-      past.unshift({ id: e2.id, name: e2.name, icon: e2.icon, night: coming() - (game.state.phase === "day" ? 1 : 0), outcome: e2.outcome || (survived ? BOOK[e2.id].group === "day" ? "It is over." : "Weathered." : "Cut short.") });
+      past.unshift(record(e2, survived, coming() - (game.state.phase === "day" ? 1 : 0)));
       if (past.length > 24) past.pop();
       if (!hard) {
         bus.emit(EV.EVENT_END, { event: e2 });
