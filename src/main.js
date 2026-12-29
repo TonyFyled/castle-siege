@@ -1,3 +1,4 @@
+import { inject } from '@vercel/analytics';
 import { Game } from '@core/game.js';
 import { createWorld } from '@world/index.js';
 import { createProps } from '@props/index.js';
@@ -14,6 +15,8 @@ import { createEvents } from '@events/index.js';
 const bar = document.getElementById('boot-bar'), label = document.getElementById('boot-label'), boot = document.getElementById('boot');
 const progress = (f, text) => { if (bar) bar.style.transform = `scaleX(${f})`; if (label) label.textContent = text; return new Promise((r) => setTimeout(r, 16)); };
 async function main() {
+  // Initialize Vercel Analytics
+  inject();
   await progress(0.05, 'Grinding pigments and quarrying stone');
   const game = (window.__game = new Game(document.getElementById('view')));
   await progress(0.15, 'Raising the fortress');
