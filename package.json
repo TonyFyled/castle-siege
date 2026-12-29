@@ -9,6 +9,7 @@
     "test": "bash tools/qa.sh castle-siege.html"
   },
   "dependencies": {
+    "@vercel/analytics": "^2.0.1",
     "esbuild": "^0.28.2",
     "three": "^0.170.0"
   }
